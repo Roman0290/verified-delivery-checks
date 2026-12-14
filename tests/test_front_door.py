@@ -1,0 +1,149 @@
+"""End-to-end test of the front door, run as a real server process, called the way Sim Hours calls it."""
+
+import json
+import os
+import socket
+import subprocess
+import sys
+import time
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+import httpx
+import pytest
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+from scripts.call import FrontDoorClient  # noqa: E402
+
+SECRET = "test-secret"
+WORLD = {"mcp_url": "https://world.invalid/mcp", "factory_token": "FACTORY-TOKEN-7f3a", "app_token": "APP-TOKEN-91c2", "expires_at": "x"}
+
+
+def _port() -> int:
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
+
+
+@pytest.fixture(scope="module")
+def server(tmp_path_factory, fake_world):
+    WORLD["mcp_url"] = fake_world["mcp_url"]
+    tmp = tmp_path_factory.mktemp("harness")
+    port = _port()
+    env = {**os.environ, "SIMHOURS_SECRET": SECRET, "PORT": str(port),
+           "HARNESS_DATA_DIR": str(tmp / "data"), "HARNESS_DELIVERIES_DIR": str(tmp / "deliveries"),
+           "HARNESS_LEDGER_DIR": str(tmp / "ledger"), "HARNESS_CONVERSATIONS_DIR": str(tmp / "conversations")}
+    proc = subprocess.Popen([sys.executable, "-m", "harness.server"], cwd=ROOT, env=env,
+                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    base = f"http://127.0.0.1:{port}"
+    for _ in range(100):
+        try:
+            if httpx.get(f"{base}/health").status_code == 200:
+                break
+        except httpx.HTTPError:
+            time.sleep(0.1)
+    else:
+        proc.kill()
+        pytest.fail("server did not start")
+    yield {"base": base, "tmp": tmp}
+    proc.terminate()
+    proc.wait(timeout=10)
+
+
+@pytest.fixture
+def client(server):
+    return FrontDoorClient(f"{server['base']}/mcp", SECRET)
+
+
+def _wait_state(client, order_id, want="live", timeout=30):
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        st = client.call("order_status", {"order_id": order_id})
+        if st["state"] in (want, "failed"):
+            return st
+        time.sleep(0.2)
+    pytest.fail(f"order {order_id} never reached {want}")
+
+
+def _order(order_id, kind="new_product", product_id=None):
+    o = {"order_id": order_id, "run_id": "run-1", "kind": kind, "client_name": "Halden Trail",
+         "request_text": "refund desk", "world": WORLD, "virtual_now": "2026-12-14T09:00:00Z"}
+    if product_id:
+        o["product_id"] = product_id
+    return o
+
+
+def test_unsigned_and_badly_signed_calls_are_refused(server):
+    body = b'{"jsonrpc":"2.0","id":1,"method":"tools/list"}'
+    r = httpx.post(f"{server['base']}/mcp", content=body, headers={"Content-Type": "application/json"})
+    assert r.status_code == 401
+    r = httpx.post(f"{server['base']}/mcp", content=body, headers={
+        "Content-Type": "application/json", "Authorization": f"Bearer {SECRET}",
+        "X-SimHours-Signature": f"t={int(time.time())},v1=deadbeef"})
+    assert r.status_code == 401
+
+
+def test_describe(client):
+    assert set(client.list_tools()) >= {"describe", "submit_order", "order_status", "deliver"}
+    d = client.call("describe")
+    assert d["contract_version"] == "1"
+    assert {"name", "version", "repo_url", "harnesses", "models"} <= d.keys()
+
+
+def test_full_path_with_idempotency_and_blue_green(client, server, fake_world):
+    # submit_order twice -> one order, one product
+    a = client.call("submit_order", _order("ord-1"))
+    b = client.call("submit_order", _order("ord-1"))
+    assert a["accepted"] and a["product_id"] == b["product_id"]
+    pid = a["product_id"]
+    st = _wait_state(client, "ord-1")
+    assert st["state"] == "live" and st["release"]["version"] == "v1"
+    builds = fake_world["state"]()["builds"]
+    assert [b["order_id"] for b in builds] == ["ord-1"]  # marked complete once, despite two submits
+    assert builds[0]["release"]["version"] == "v1"
+
+    # deliver, then the same request_id again -> identical answer
+    req = {"product_id": pid, "request_id": "req-1", "kind": "ticket.created",
+           "virtual_now": "2026-12-14T09:01:00Z", "payload": {"ticket_id": "T1"}}
+    first = client.call("deliver", req)
+    assert first["served_by_version"] == "v1" and first["status"] in ("handled", "deferred", "rejected")
+    assert client.call("deliver", req) == first
+
+    # concurrent duplicates of a new request_id -> one stored answer
+    req2 = {**req, "request_id": "req-2"}
+    with ThreadPoolExecutor(4) as pool:
+        answers = list(pool.map(lambda _: FrontDoorClient(f"{server['base']}/mcp", SECRET).call("deliver", req2),
+                                range(4)))
+    assert all(x == answers[0] for x in answers)
+
+    # change order -> v2 beside v1, switch; new requests go to v2, old answers unchanged
+    client.call("submit_order", _order("ord-2", kind="change", product_id=pid))
+    st = _wait_state(client, "ord-2")
+    assert st["release"]["version"] == "v2"
+    assert [(c["order_id"], c["version"]) for c in fake_world["state"]()["changes"]] == [("ord-2", "v2")]
+    assert client.call("deliver", {**req, "request_id": "req-3"})["served_by_version"] == "v2"
+    assert client.call("deliver", req) == first
+
+    # committed records exist and carry no secrets
+    lines = (server["tmp"] / "deliveries" / "run-1.jsonl").read_text().splitlines()
+    recs = [json.loads(x) for x in lines]
+    assert [r["request_id"] for r in recs] == ["req-1", "req-2", "req-3"]
+    assert [r["served_by_version"] for r in recs] == ["v1", "v1", "v2"]
+    ledger = (server["tmp"] / "ledger" / f"{pid}.jsonl").read_text()
+    assert '"stage": "deploy"' in ledger
+    for text in ("\n".join(lines), ledger):
+        assert WORLD["factory_token"] not in text and WORLD["app_token"] not in text
+
+
+def test_change_for_unknown_product_is_refused(client):
+    with pytest.raises(RuntimeError, match="existing product"):
+        client.call("submit_order", _order("ord-x", kind="change", product_id="nope"))
+
+
+def test_deliver_to_unknown_product_errors_and_is_not_cached(client):
+    req = {"product_id": "nope", "request_id": "req-unknown", "kind": "ticket.created",
+           "virtual_now": "2026-12-14T09:01:00Z", "payload": {}}
+    for _ in range(2):
+        with pytest.raises(RuntimeError, match="unknown product_id"):
+            client.call("deliver", req)

@@ -1,0 +1,7 @@
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+# runtime state: holds world tokens, never commit
+data/
+.env
