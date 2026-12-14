@@ -90,6 +90,12 @@ class Store:
     def get_order(self, order_id: str) -> dict | None:
         return self._one("SELECT * FROM orders WHERE order_id = ?", order_id)
 
+    def orders_for_product(self, product_id: str) -> list[dict]:
+        with self._lock:
+            rows = self._db.execute("SELECT * FROM orders WHERE product_id = ? ORDER BY created_at, rowid",
+                                    (product_id,)).fetchall()
+        return [dict(r) for r in rows]
+
     def insert_order_if_new(self, order: dict) -> bool:
         """Insert; return False if the order_id already exists (same order twice is one order)."""
         ts = now_iso()

@@ -79,6 +79,27 @@ class OrderPipeline:
                 "outcome": outcome, "commit_sha": rec["commit_sha"], "note": rec["note"],
             })
 
+    def _app_env(self, order: dict) -> dict[str, str]:
+        """What a running app version needs: the live world address and the app token only
+        (never the factory token), its shared state file, and which policy applies from when."""
+        world = json.loads(order.get("world_json") or "{}")
+        return {
+            "WORLD_MCP_URL": world.get("mcp_url", ""),
+            "WORLD_APP_TOKEN": world.get("app_token", ""),
+            "RUN_ID": order["run_id"],
+            "APP_STATE_DB": str(self.settings.data_dir / "apps" / f"{order['product_id']}.db"),
+            "APP_POLICY_SCHEDULE": json.dumps(self._policy_schedule(order["product_id"])),
+        }
+
+    def _policy_schedule(self, product_id: str) -> list[dict]:
+        """HALDEN TRAIL, HAND-WRITTEN: the first order runs policy v1 and the n-th change order
+        runs v(n+1), from the change order's virtual time. Tickets opened before a change keep the
+        old policy. Friday's harness must derive this from the mold instead."""
+        schedule = []
+        for i, o in enumerate(self.store.orders_for_product(product_id)):
+            schedule.append({"from": None if i == 0 else o["virtual_now"], "policy": f"v{i + 1}"})
+        return schedule
+
     async def _new_product(self, order: dict, world: WorldClient) -> None:
         product_id = order["product_id"]
         async with self.stage(order, "discover", "discovering") as rec:
@@ -92,7 +113,7 @@ class OrderPipeline:
         async with self.stage(order, "deploy", "deploying") as rec:
             version = self.store.next_version(product_id)
             rv = await self.deployer.start(product_id, version, self.settings.default_app_module,
-                                           env=_app_env(order))
+                                           env=self._app_env(order))
             self.store.upsert_version(product_id, version, url=rv.url, pid=rv.process.pid, state="healthy")
             self.traffic.switch_live(product_id, version)
             rec["note"] = f"{version} healthy at {rv.url} and live"
@@ -119,7 +140,7 @@ class OrderPipeline:
             version = self.store.next_version(product_id)
             # Blue-green: start the new version beside the old one, health-check, then switch.
             rv = await self.deployer.start(product_id, version, self.settings.default_app_module,
-                                           env=_app_env(order))
+                                           env=self._app_env(order))
             self.store.upsert_version(product_id, version, url=rv.url, pid=rv.process.pid, state="healthy")
             old = self.traffic.switch_live(product_id, version)
             rec["note"] = f"switched {old} -> {version}"
@@ -150,11 +171,3 @@ def _save_json(path, value) -> None:
     path.write_text(json.dumps(value, indent=2, default=str))
 
 
-def _app_env(order: dict) -> dict[str, str]:
-    """What a running app version needs: the live world address and the app token only."""
-    world = json.loads(order.get("world_json") or "{}")
-    return {
-        "WORLD_MCP_URL": world.get("mcp_url", ""),
-        "WORLD_APP_TOKEN": world.get("app_token", ""),
-        "RUN_ID": order["run_id"],
-    }

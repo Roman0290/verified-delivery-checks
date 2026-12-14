@@ -115,6 +115,12 @@ class TrafficChannel:
             except (httpx.ConnectError, httpx.RemoteProtocolError) as e:
                 last = e
                 await asyncio.sleep(0.3 * (attempt + 1))
+            except httpx.HTTPStatusError as e:
+                # The app failed this request (e.g. a world service stayed down). Not cached:
+                # Sim Hours' retry runs it again, and the app's keys keep that safe.
+                raise DeliveryError(f"app error {e.response.status_code}: {e.response.text[:300]}") from None
+            except httpx.TimeoutException as e:
+                raise DeliveryError(f"app timed out: {e}") from None
         raise DeliveryError(f"app unreachable: {last}")
 
     # ---- blue-green switch --------------------------------------------------------------

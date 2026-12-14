@@ -39,8 +39,9 @@ class Settings:
     harnesses: list[str] = field(default_factory=lambda: _list("HARNESS_CODING_HARNESSES", "none"))
     models: list[str] = field(default_factory=lambda: _list("HARNESS_MODELS", "none"))
 
-    # Which app module a new product version runs (until the stage loop builds real apps).
-    default_app_module: str = field(default_factory=lambda: os.environ.get("HARNESS_APP_MODULE", "apps.stub.app"))
+    # Which app module a new product version runs (until the stage loop builds apps).
+    # apps.refund_desk.app is the hand-written Halden Trail desk; apps.stub.app takes no action.
+    default_app_module: str = field(default_factory=lambda: os.environ.get("HARNESS_APP_MODULE", "apps.refund_desk.app"))
 
 
 settings = Settings()

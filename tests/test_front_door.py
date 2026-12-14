@@ -33,7 +33,8 @@ def server(tmp_path_factory, fake_world):
     port = _port()
     env = {**os.environ, "SIMHOURS_SECRET": SECRET, "PORT": str(port),
            "HARNESS_DATA_DIR": str(tmp / "data"), "HARNESS_DELIVERIES_DIR": str(tmp / "deliveries"),
-           "HARNESS_LEDGER_DIR": str(tmp / "ledger"), "HARNESS_CONVERSATIONS_DIR": str(tmp / "conversations")}
+           "HARNESS_LEDGER_DIR": str(tmp / "ledger"), "HARNESS_CONVERSATIONS_DIR": str(tmp / "conversations"),
+           "HARNESS_APP_MODULE": "apps.stub.app"}
     proc = subprocess.Popen([sys.executable, "-m", "harness.server"], cwd=ROOT, env=env,
                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     base = f"http://127.0.0.1:{port}"
