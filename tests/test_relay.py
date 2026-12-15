@@ -53,7 +53,7 @@ async def relay_env(tmp_path, fake_world):
                         default_app_module="apps.stub.app", allow_http_world=True, relay_key="k")
     door = FrontDoor(settings, transport="relay")
     relay = FakeRelay()
-    loop = RelayLoop(settings, door, relay)
+    loop = RelayLoop(settings, door, [relay, relay], relay)
     task = asyncio.create_task(loop.run())
     yield door, relay, fake_world
     loop.stop()

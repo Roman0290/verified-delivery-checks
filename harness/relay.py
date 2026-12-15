@@ -5,6 +5,10 @@ The harness connects out to Sim Hours' relay (MCP Streamable HTTP, Bearer swrela
 Item kinds: call (a contract tool), health, probe, webhook (approval.decided, refund.settled).
 Nothing is signed over the relay; the key authenticates the connection.
 
+Timing: an item's deadline runs from when Sim Hours sent it (health: 5 s). The relay appears
+to serve one request per key at a time, so the poll wait is kept short (RELAY_WAIT_S, default 2 s)
+and there is one poller (RELAY_POLLERS); acks and replies use their own HTTP client.
+
 Exactly once: an unacknowledged item is re-offered after 30 s with the same message_id, and a
 Sim Hours retry re-sends the same webhook-id. The first successful output is stored under that id
 and sent again for a repeat. Underneath, submit_order is idempotent on order_id and deliver on
@@ -18,7 +22,10 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import os
 import signal
+import time
+from datetime import datetime
 from typing import Any
 
 from .config import Settings, settings as default_settings
@@ -29,8 +36,11 @@ from .world import WorldClient, WorldError
 
 log = logging.getLogger("harness.relay")
 
-POLLERS = 2           # the relay allows at most 4 concurrent polls
-WAIT_S = 20
+# The relay appears to serve one request per relay key at a time: while a long-poll waits, an ack
+# or reply for the same key queues behind it. So: one poller and short waits, so a reply never
+# waits more than ~WAIT_S. (Measured 2026-12-15: replies 12-19 s late with two 20 s polls.)
+POLLERS = int(os.environ.get("RELAY_POLLERS", "1"))     # the relay allows at most 4 concurrent polls
+WAIT_S = int(os.environ.get("RELAY_WAIT_S", "2"))       # 0-25; 600 polls/min allowed
 SECRET_FIELDS = ("factory_token", "app_token", "webhook_secret", "inbound_secret")
 
 
@@ -86,11 +96,24 @@ def parse_webhook(item: dict) -> tuple[str, str, dict]:
     return str(run_id), str(webhook_id), event
 
 
+def _age_ms(item: dict) -> int | None:
+    """Milliseconds since Sim Hours sent the item, from sent_at / sent_wall_ms."""
+    sent = item.get("sent_wall_ms")
+    if sent is None and item.get("sent_at"):
+        try:
+            sent = datetime.fromisoformat(str(item["sent_at"]).replace("Z", "+00:00")).timestamp() * 1000
+        except ValueError:
+            return None
+    return int(time.time() * 1000 - sent) if isinstance(sent, (int, float)) else None
+
+
 class RelayLoop:
-    def __init__(self, settings: Settings, door: FrontDoor, relay: WorldClient):
+    def __init__(self, settings: Settings, door: FrontDoor, pollers: list, control):
+        """pollers: one relay client per concurrent long-poll; control: a separate client for ack/reply."""
         self.settings = settings
         self.door = door
-        self.relay = relay
+        self.pollers = pollers
+        self.relay = control
         self.inbox_log = settings.data_dir / "relay" / "inbox.jsonl"   # git-ignored; tokens redacted anyway
         self._tasks: set[asyncio.Task] = set()
         self._stop = asyncio.Event()
@@ -99,7 +122,7 @@ class RelayLoop:
         self._stop.set()
 
     async def run(self) -> None:
-        pollers = [asyncio.create_task(self._poll(i)) for i in range(POLLERS)]
+        pollers = [asyncio.create_task(self._poll(i, c)) for i, c in enumerate(self.pollers)]
         await self._stop.wait()
         for p in pollers:
             p.cancel()
@@ -107,11 +130,11 @@ class RelayLoop:
         if self._tasks:
             await asyncio.wait(self._tasks, timeout=30)
 
-    async def _poll(self, n: int) -> None:
+    async def _poll(self, n: int, client) -> None:
         backoff = 1.0
         while not self._stop.is_set():
             try:
-                got = await self.relay.call("endpoint_inbox_next", {"wait_s": WAIT_S})
+                got = await client.call("endpoint_inbox_next", {"wait_s": WAIT_S})
                 backoff = 1.0
             except WorldError as e:
                 log.warning("poller %d: inbox_next failed: %s (retry in %.0fs)", n, e, backoff)
@@ -128,29 +151,38 @@ class RelayLoop:
     async def _handle(self, item: dict) -> None:
         message_id = str(item.get("message_id"))
         kind = str(item.get("kind", ""))
-        append_jsonl(self.inbox_log, {"at": now_iso(), "item": redact(item)})
+        age = _age_ms(item)
+        t0 = time.monotonic()
+        append_jsonl(self.inbox_log, {"at": now_iso(), "age_ms": age, "item": redact(item)})
+        # Ack while the work runs: one round trip less before the reply.
+        ack = asyncio.create_task(self._ack(message_id))
+
+        dedupe_id = "relay:" + str(_pick(item, "webhook_id", "webhook-id") or message_id)
+        stored = self.door.store.get_webhook_response(dedupe_id)
+        result: dict[str, Any]
+        if stored is not None:
+            result = {"output": stored}
+        else:
+            try:
+                output = await self._dispatch(kind, item)
+                self.door.store.save_webhook_response(dedupe_id, output)
+                result = {"output": output}
+            except FrontDoorError as e:
+                log.info("item %s (%s) -> error %s: %s", message_id, kind, e.code, e)
+                result = {"error": {"code": e.code, "message": str(e)[:500]}}
+            except Exception as e:  # noqa: BLE001 - one bad item must not stop the loop
+                log.exception("item %s (%s) crashed", message_id, kind)
+                result = {"error": {"code": "internal_error", "message": f"{type(e).__name__}: {e}"[:500]}}
+        await ack
+        status = await self._reply(message_id, **result)
+        log.info("%s %s %s: received %s ms after sent, answered in %d ms -> %s", kind, item.get("tool") or "",
+                 message_id, age, (time.monotonic() - t0) * 1000, status)
+
+    async def _ack(self, message_id: str) -> None:
         try:
             await self.relay.call("endpoint_inbox_ack", {"message_id": message_id})
         except WorldError as e:
             log.warning("ack %s failed: %s", message_id, e)   # it will be re-offered; we dedupe
-
-        dedupe_id = "relay:" + str(_pick(item, "webhook_id", "webhook-id") or message_id)
-        stored = self.door.store.get_webhook_response(dedupe_id)
-        if stored is not None:
-            await self._reply(message_id, output=stored)
-            return
-        try:
-            output = await self._dispatch(kind, item)
-        except FrontDoorError as e:
-            log.info("item %s (%s) -> error %s: %s", message_id, kind, e.code, e)
-            await self._reply(message_id, error={"code": e.code, "message": str(e)[:500]})
-            return
-        except Exception as e:  # noqa: BLE001 - one bad item must not stop the loop
-            log.exception("item %s (%s) crashed", message_id, kind)
-            await self._reply(message_id, error={"code": "internal_error", "message": f"{type(e).__name__}: {e}"[:500]})
-            return
-        self.door.store.save_webhook_response(dedupe_id, output)
-        await self._reply(message_id, output=output)
 
     async def _dispatch(self, kind: str, item: dict) -> dict:
         if kind in ("health", "probe"):
@@ -165,7 +197,7 @@ class RelayLoop:
             return await self.door.webhook(run_id, webhook_id, event)
         raise FrontDoorError("unknown_kind", f"unknown item kind {kind!r}")
 
-    async def _reply(self, message_id: str, *, output: dict | None = None, error: dict | None = None) -> None:
+    async def _reply(self, message_id: str, *, output: dict | None = None, error: dict | None = None) -> str | None:
         args: dict[str, Any] = {"message_id": message_id}
         if error is not None:
             args["error"] = error
@@ -176,17 +208,24 @@ class RelayLoop:
             status = r.get("status") if isinstance(r, dict) else r
             if status not in ("accepted", "duplicate"):
                 log.warning("reply %s: %s", message_id, status)
+            return status
         except WorldError as e:
             log.error("reply %s failed: %s", message_id, e)
+            return None
 
 
 async def run_relay(settings: Settings = default_settings) -> None:
     if not settings.relay_key:
         raise SystemExit("SIMHOURS_RELAY_KEY is not set (the swrelay.v1... key shown at registration)")
     door = FrontDoor(settings, transport="relay")
-    relay = WorldClient(settings.relay_url, settings.relay_key, label="relay", require_keys=False,
-                        timeout_s=WAIT_S + 15, retry_budget_s=30)
-    loop = RelayLoop(settings, door, relay)
+
+    def client(label: str, timeout_s: float) -> WorldClient:   # each with its own HTTP client and session
+        return WorldClient(settings.relay_url, settings.relay_key, label=label, require_keys=False,
+                           timeout_s=timeout_s, retry_budget_s=30)
+
+    pollers = [client(f"relay-poll-{i}", WAIT_S + 15) for i in range(POLLERS)]
+    control = client("relay-control", 15)
+    loop = RelayLoop(settings, door, pollers, control)
     for sig in (signal.SIGINT, signal.SIGTERM):
         asyncio.get_running_loop().add_signal_handler(sig, loop.stop)
     log.info("relay: connecting to %s", settings.relay_url)
@@ -194,7 +233,8 @@ async def run_relay(settings: Settings = default_settings) -> None:
         await loop.run()
     finally:
         await door.close()
-        await relay.aclose()
+        for c in (*pollers, control):
+            await c.aclose()
 
 
 def main() -> None:
