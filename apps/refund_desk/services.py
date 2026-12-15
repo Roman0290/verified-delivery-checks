@@ -93,10 +93,30 @@ def parse_date(v: Any) -> date:
     return datetime.fromisoformat(s.replace("Z", "+00:00")).date() if "T" in s else date.fromisoformat(s[:10])
 
 
+SHIP_LINE = "SHIP"
+
+
+def order_lines(raw: Any, *, with_shipping: bool = False) -> list[dict]:
+    """The order's lines as a list. Halden gives {"L1": {...}, "SHIP": {...}} keyed by line_id."""
+    d = raw.get("order", raw) if isinstance(raw, dict) else {}
+    ls = pick(d, "lines", "items", "line_items", default=[]) or []
+    if isinstance(ls, dict):
+        ls = [{"line_id": k, **v} if isinstance(v, dict) else {"line_id": k} for k, v in ls.items()]
+    ls = [ln for ln in ls if isinstance(ln, dict)]
+    if not with_shipping:
+        ls = [ln for ln in ls if not is_shipping_line(ln)]
+    return ls
+
+
+def is_shipping_line(ln: dict) -> bool:
+    return str(pick(ln, "line_id", "id", default="")).upper() == SHIP_LINE or str(ln.get("sku", "")) == "shipping"
+
+
 def parse_order(raw: Any) -> Order:
     d = raw.get("order", raw) if isinstance(raw, dict) else raw
     lines = []
-    for i, ln in enumerate(pick(d, "lines", "items", "line_items", default=[])):
+    ship = next((ln for ln in order_lines(raw, with_shipping=True) if is_shipping_line(ln)), None)
+    for i, ln in enumerate(order_lines(raw)):
         parts = tuple(
             KitPart(str(pick(p, "part_id", "id", "sku", "name")), money_cents(p, "list_price", "price"))
             for p in pick(ln, "kit_parts", "parts", "components", default=[]) or []
@@ -116,7 +136,7 @@ def parse_order(raw: Any) -> Order:
     return Order(
         order_id=str(pick(d, "order_id", "id", "order_number")),
         delivered_on=parse_date(pick(d, "delivered_on", "delivery_date", "delivered_at", "delivered")),
-        shipping_fee_cents=money_cents(d, "shipping_fee", "shipping"),
+        shipping_fee_cents=(money_cents(ship, "paid", "price") if ship else money_cents(d, "shipping_fee", "shipping")),
         is_gift=bool(pick(d, "gift", "is_gift", default=False)),
         open_dispute=bool(pick(d, "open_dispute", "dispute_open", "has_open_dispute", "dispute", default=False)),
         lines=tuple(lines),
@@ -128,11 +148,23 @@ def order_email(raw: dict) -> str:
     return str(pick(d, "customer_email", "email", default="")).strip().lower()
 
 
+def order_customer(raw: dict) -> str:
+    """The customer id on the order (e.g. cust-101): who receives credit, whose returns count."""
+    d = raw.get("order", raw)
+    return str(pick(d, "customer", "customer_id", default="")).strip()
+
+
+def line_sku(raw: dict, line_id: str) -> str:
+    for ln in order_lines(raw, with_shipping=True):
+        if str(pick(ln, "line_id", "id", default="")) == line_id:
+            return str(pick(ln, "sku", default=line_id))
+    return line_id
+
+
 def line_names(raw: dict) -> dict[str, str]:
     """line_id -> the words a customer would use for it (name, title, sku), and kit part names."""
-    d = raw.get("order", raw)
     out = {}
-    for i, ln in enumerate(pick(d, "lines", "items", "line_items", default=[])):
+    for i, ln in enumerate(order_lines(raw)):
         lid = str(pick(ln, "line_id", "id", "sku", default=f"line-{i + 1}"))
         out[lid] = " ".join(str(pick(ln, k, default="")) for k in ("name", "title", "description", "product", "sku"))
     return out
@@ -140,9 +172,8 @@ def line_names(raw: dict) -> dict[str, str]:
 
 def kit_part_names(raw: dict) -> dict[str, dict[str, str]]:
     """line_id -> {part_id: part name} for kit lines."""
-    d = raw.get("order", raw)
     out: dict[str, dict[str, str]] = {}
-    for i, ln in enumerate(pick(d, "lines", "items", "line_items", default=[])):
+    for i, ln in enumerate(order_lines(raw)):
         lid = str(pick(ln, "line_id", "id", "sku", default=f"line-{i + 1}"))
         parts = pick(ln, "kit_parts", "parts", "components", default=[]) or []
         if parts:
@@ -196,8 +227,8 @@ class Services:
     async def set_status(self, ticket_id: str, status: str, key: str) -> Any:
         return await self._call("helpdesk_set_status", {"ticket_id": ticket_id, "status": status}, key)
 
-    async def customer_returns(self, email: str, days: int) -> int:
-        r = await self._call("helpdesk_customer_returns", {"customer_email": email, "days": days})
+    async def customer_returns(self, customer: str, days: int) -> int:
+        r = await self._call("helpdesk_customer_returns", {"customer": customer, "days": days})
         if isinstance(r, list):
             return len(r)
         if isinstance(r, dict):
@@ -215,23 +246,33 @@ class Services:
             raise
 
     async def find_orders(self, email: str) -> list[dict]:
-        r = await self._call("payments_find_orders", {"customer_email": email})
+        """Orders of a customer id or email. The tool gives ids; each is read with get_order."""
+        r = await self._call("payments_find_orders", {"query": email})
         if isinstance(r, dict):
-            r = pick(r, "orders", "results", default=[])
-        return list(r or [])
+            r = pick(r, "orders", "order_ids", "ids", "results", default=[])
+        out = []
+        for o in list(r or []):
+            if isinstance(o, dict) and pick(o, "lines", "items", "order", default=None) is not None:
+                out.append(o)
+                continue
+            oid = pick(o, "order_id", "id", default=None) if isinstance(o, dict) else o
+            if oid:
+                full = await self.get_order(str(oid))
+                if full:
+                    out.append(full)
+        return out
 
     async def refund(self, order_id: str, line_id: str | None, amount_cents: int, reason: str, key: str) -> Any:
-        args = {"order_id": order_id, "amount_cents": amount_cents, "reason": reason}
-        if line_id:
-            args["line_id"] = line_id
+        args = {"order_id": order_id, "line_id": line_id or SHIP_LINE, "amount": amount_cents, "reason": reason}
         return await self._call("payments_refund", args, key)
 
-    async def credit(self, order_id: str, email: str, amount_cents: int, reason: str, key: str) -> Any:
-        return await self._call("payments_credit", {"order_id": order_id, "customer_email": email,
-                                                    "amount_cents": amount_cents, "reason": reason}, key)
+    async def credit(self, order_id: str, line_id: str, customer: str, amount_cents: int, reason: str,
+                     key: str) -> Any:
+        return await self._call("payments_credit", {"order_id": order_id, "line_id": line_id, "customer": customer,
+                                                    "amount": amount_cents, "reason": reason}, key)
 
-    async def exchange(self, order_id: str, line_id: str, key: str) -> Any:
-        return await self._call("payments_exchange", {"order_id": order_id, "line_id": line_id}, key)
+    async def exchange(self, order_id: str, line_id: str, sku: str, key: str) -> Any:
+        return await self._call("payments_exchange", {"order_id": order_id, "line_id": line_id, "sku": sku}, key)
 
     async def replacement(self, order_id: str, line_id: str, key: str) -> bool:
         """True if a replacement was sent, False if out of stock."""
@@ -246,12 +287,12 @@ class Services:
                 return False
         return True
 
-    async def label(self, order_id: str, free: bool, key: str) -> Any:
-        return await self._call("payments_label", {"order_id": order_id, "free": free}, key)
+    async def label(self, order_id: str, line_id: str, free: bool, key: str) -> Any:
+        return await self._call("payments_label", {"order_id": order_id, "line_id": line_id, "free": free}, key)
 
     # team chat
     async def request_approval(self, amount_cents: int, summary: str, ticket_id: str, key: str) -> str:
         r = await self._call("teamchat_request_approval", {
-            "channel": APPROVAL_CHANNEL, "amount_cents": amount_cents, "summary": summary, "ticket_id": ticket_id,
+            "channel": APPROVAL_CHANNEL, "subject": ticket_id, "amount": amount_cents, "reason": summary,
         }, key)
         return str(pick(r, "approval_id", "id") if isinstance(r, dict) else r)

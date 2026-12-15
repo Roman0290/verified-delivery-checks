@@ -102,3 +102,20 @@ async def test_list_tools(fake_world, tmp_path):
         assert {"view", "ask_person", "mark_build_complete", "payments_refund"} <= names
     finally:
         await w.aclose()
+
+
+# ---- the Sim Hours result envelope (seen in the first Halden run) ----------------------------
+def test_envelope_is_unwrapped_to_the_response():
+    import json as _json
+    from harness.world import WorldToolError, _tool_value
+    ok = {"ok": True, "data": {"status": "ok", "replayed": False, "response": {"ticket_id": "TK-1"},
+                               "tool": "helpdesk_get_ticket"}, "error": None, "grade": None}
+    assert _tool_value("helpdesk_get_ticket", {"content": [{"type": "text", "text": _json.dumps(ok)}]}) == {"ticket_id": "TK-1"}
+    view = {"ok": True, "data": {"run": {}, "personas": [{"id": "rosa"}]}}
+    assert _tool_value("view", {"structuredContent": view})["personas"] == [{"id": "rosa"}]
+    err = {"ok": True, "data": {"status": "error", "replayed": False, "response": {"error": "order_unknown"},
+                                "tool": "payments_get_order"}, "error": None, "grade": None}
+    with pytest.raises(WorldToolError, match="order_unknown"):
+        _tool_value("payments_get_order", {"structuredContent": err})
+    # relay answers are not enveloped and pass through unchanged
+    assert _tool_value("endpoint_inbox_next", {"structuredContent": {"item": None}}) == {"item": None}

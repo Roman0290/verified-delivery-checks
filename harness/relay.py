@@ -41,7 +41,8 @@ log = logging.getLogger("harness.relay")
 # waits more than ~WAIT_S. (Measured 2026-12-15: replies 12-19 s late with two 20 s polls.)
 POLLERS = int(os.environ.get("RELAY_POLLERS", "1"))     # the relay allows at most 4 concurrent polls
 WAIT_S = int(os.environ.get("RELAY_WAIT_S", "2"))       # 0-25; 600 polls/min allowed
-KEEP_WARM_S = 4.0     # ping the ack/reply connection this often
+KEEP_WARM_S = 4.0
+ACK_AFTER_S = float(os.environ.get("RELAY_ACK_AFTER_S") or 15)     # ping the ack/reply connection this often
 SECRET_FIELDS = ("factory_token", "app_token", "webhook_secret", "inbound_secret")
 
 
@@ -175,32 +176,32 @@ class RelayLoop:
         age = _age_ms(item)
         t0 = time.monotonic()
         append_jsonl(self.inbox_log, {"at": now_iso(), "age_ms": age, "item": redact(item)})
-        # health/probe are answered at once: the reply is the only call (deadline 5 s).
-        # Other items are acked while the work runs, so a long one is not re-offered after 30 s.
-        quick = kind in ("health", "probe")
-        ack = None if quick else asyncio.create_task(self._ack(message_id))
-
+        # Reply as soon as the work is done: the reply is all Sim Hours waits for. Only work that
+        # runs past ACK_AFTER_S is acked first, so it is not re-offered after 30 s.
         dedupe_id = "relay:" + str(_pick(item, "webhook_id", "webhook-id") or message_id)
-        stored = self.door.store.get_webhook_response(dedupe_id)
-        result: dict[str, Any]
-        if stored is not None:
-            result = {"output": stored}
-        else:
-            try:
-                output = await self._dispatch(kind, item)
-                self.door.store.save_webhook_response(dedupe_id, output)
-                result = {"output": output}
-            except FrontDoorError as e:
-                log.info("item %s (%s) -> error %s: %s", message_id, kind, e.code, e)
-                result = {"error": {"code": e.code, "message": str(e)[:500]}}
-            except Exception as e:  # noqa: BLE001 - one bad item must not stop the loop
-                log.exception("item %s (%s) crashed", message_id, kind)
-                result = {"error": {"code": "internal_error", "message": f"{type(e).__name__}: {e}"[:500]}}
-        if ack is not None:
-            await ack
+        work = asyncio.create_task(self._work(kind, item, message_id, dedupe_id))
+        done, _ = await asyncio.wait({work}, timeout=None if kind in ("health", "probe") else ACK_AFTER_S)
+        if not done:
+            await self._ack(message_id)
+        result = await work
         status = await self._reply(message_id, **result)
         log.info("%s %s %s: received %s ms after sent, answered in %d ms -> %s", kind, item.get("tool") or "",
                  message_id, age, (time.monotonic() - t0) * 1000, status)
+
+    async def _work(self, kind: str, item: dict, message_id: str, dedupe_id: str) -> dict[str, Any]:
+        stored = self.door.store.get_webhook_response(dedupe_id)
+        if stored is not None:
+            return {"output": stored}
+        try:
+            output = await self._dispatch(kind, item)
+            self.door.store.save_webhook_response(dedupe_id, output)
+            return {"output": output}
+        except FrontDoorError as e:
+            log.info("item %s (%s) -> error %s: %s", message_id, kind, e.code, e)
+            return {"error": {"code": e.code, "message": str(e)[:500]}}
+        except Exception as e:  # noqa: BLE001 - one bad item must not stop the loop
+            log.exception("item %s (%s) crashed", message_id, kind)
+            return {"error": {"code": "internal_error", "message": f"{type(e).__name__}: {e}"[:500]}}
 
     async def _ack(self, message_id: str) -> None:
         try:

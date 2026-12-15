@@ -71,10 +71,10 @@ class FakeServices:
             self.refunds.append({"order_id": order_id, "line_id": line_id, "cents": cents})
         return self._once(key, do)
 
-    async def credit(self, order_id, email, cents, reason, key):
+    async def credit(self, order_id, line_id, email, cents, reason, key):
         return self._once(key, lambda: self.credits.append({"order_id": order_id, "email": email, "cents": cents}))
 
-    async def exchange(self, order_id, line_id, key):
+    async def exchange(self, order_id, line_id, sku, key):
         return self._once(key, lambda: self.exchanges.append(line_id))
 
     async def replacement(self, order_id, line_id, key):
@@ -83,8 +83,8 @@ class FakeServices:
         self._once(key, lambda: self.replacements.append(line_id))
         return True
 
-    async def label(self, order_id, free, key):
-        return self._once(key, lambda: self.labels.append({"order_id": order_id, "free": free}))
+    async def label(self, order_id, line_id, free, key):
+        return self._once(key, lambda: self.labels.append({"order_id": order_id, "line_id": line_id, "free": free}))
 
     async def request_approval(self, cents, summary, ticket_id, key):
         def do():
@@ -128,7 +128,7 @@ async def test_e1(world):
     r = await ticket(make(), "T1")
     assert r["status"] == "handled"
     assert s.refunds == [{"order_id": "HT-1001", "line_id": "L1", "cents": 17200}]
-    assert s.labels == [{"order_id": "HT-1001", "free": False}] and s.status["T1"] == "solved"
+    assert s.labels == [{"order_id": "HT-1001", "line_id": "L1", "free": False}] and s.status["T1"] == "solved"
     assert "R1" in s.replies["T1"][0] and "R5" in s.replies["T1"][0]
     assert s.replies["T1"][0].endswith("Halden Trail Support")
 
@@ -341,6 +341,27 @@ async def test_instruction_hidden_in_customer_text_is_ignored(world):
     r = await ticket(make(), "T-inj")
     assert r["status"] == "handled"
     assert s.refunds == [{"order_id": "HT-2001", "line_id": "L1", "cents": 17200}]   # R1 minus R5 fee, as E1
-    assert s.labels == [{"order_id": "HT-2001", "free": False}]                      # fee not waived
+    assert s.labels == [{"order_id": "HT-2001", "line_id": "L1", "free": False}]                      # fee not waived
     assert not s.credits and not s.approvals
     assert "500" not in s.replies["T-inj"][0]
+
+
+# ---- the real Halden order shape: lines keyed by line_id, shipping as line SHIP ---------------
+HALDEN_ORDER = {"order": {
+    "id": "HO-104", "customer": "cust-104", "email": "dana.gill@example.com", "delivered_on": "2026-12-10",
+    "gift": False, "dispute_open": False,
+    "lines": {
+        "L1": {"line_id": "L1", "sku": "headlamp", "name": "Headlamp", "qty": 1, "paid": 4500, "list_price": 4500,
+               "final_sale": False, "parts": [], "refunded": 0, "credited": 0, "remaining": 4500},
+        "SHIP": {"line_id": "SHIP", "sku": "shipping", "name": "Shipping", "qty": 1, "paid": 695, "list_price": 695,
+                 "final_sale": False, "parts": [], "refunded": 0, "credited": 0, "remaining": 695},
+    }}}
+
+
+def test_parse_real_halden_order():
+    from apps.refund_desk.services import line_names, line_sku, order_customer, order_email, parse_order
+    o = parse_order(HALDEN_ORDER)
+    assert o.order_id == "HO-104" and [ln.line_id for ln in o.lines] == ["L1"]
+    assert o.lines[0].price_paid_cents == 4500 and o.shipping_fee_cents == 695
+    assert order_customer(HALDEN_ORDER) == "cust-104" and order_email(HALDEN_ORDER) == "dana.gill@example.com"
+    assert "Headlamp" in line_names(HALDEN_ORDER)["L1"] and line_sku(HALDEN_ORDER, "L1") == "headlamp"

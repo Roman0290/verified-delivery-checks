@@ -310,8 +310,33 @@ def _tool_value(tool: str, result: dict) -> Any:
     sc = result.get("structuredContent")
     if sc is not None:
         # Servers that wrap a non-object return as {"result": ...}
-        return sc["result"] if isinstance(sc, dict) and set(sc) == {"result"} else sc
-    try:
-        return json.loads(text)
-    except (json.JSONDecodeError, TypeError):
-        return text
+        value = sc["result"] if isinstance(sc, dict) and set(sc) == {"result"} else sc
+    else:
+        try:
+            value = json.loads(text)
+        except (json.JSONDecodeError, TypeError):
+            return text
+    return _unwrap_envelope(tool, value)
+
+
+_ENVELOPE_KEYS = {"ok", "data", "error", "grade"}
+
+
+def _unwrap_envelope(tool: str, value: Any) -> Any:
+    """Sim Hours world tools answer {"ok", "data", "error", "grade"}; a service call's data is
+    {"status": "ok"|"error", "replayed", "response", "tool"}. Return the response (or, for view and
+    other plain tools, the data), and turn an error status into WorldToolError."""
+    if not (isinstance(value, dict) and "ok" in value and "data" in value and set(value) <= _ENVELOPE_KEYS):
+        return value
+    if value.get("ok") is False or (value.get("error") and value.get("data") is None):
+        msg = json.dumps(value.get("error"), default=str)
+        raise WorldToolError(f"{tool}: {msg[:500]}", retryable=bool(RETRYABLE_TEXT.search(msg)), tool=tool)
+    data = value["data"]
+    if isinstance(data, dict) and "response" in data and "status" in data:
+        resp = data["response"]
+        if str(data["status"]).lower() not in ("ok", "success", "done"):
+            msg = json.dumps(resp, default=str)
+            raise WorldToolError(f"{tool}: {data['status']}: {msg[:500]}",
+                                 retryable=bool(RETRYABLE_TEXT.search(msg)), tool=tool)
+        return resp
+    return data

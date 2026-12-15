@@ -29,7 +29,8 @@ from .engine import (
 )
 from .extract import Facts, HeuristicExtractor
 from .policy import POLICIES, Policy
-from .services import Services, kit_part_names, line_names, order_email, parse_order, pick
+from .services import (Services, kit_part_names, line_names, line_sku, order_customer, order_email, parse_order,
+                       pick)
 from .state import DeskState
 
 log = logging.getLogger("refund_desk")
@@ -96,11 +97,13 @@ class RefundDesk:
         facts = self.extractor.extract(text, names, kits)
         order = parse_order(order_raw)
         email = order_email(order_raw) or requester
+        customer = order_customer(order_raw) or str(pick(ticket, "customer", "customer_id", default=""))
+        skus = {lid: line_sku(order_raw, lid) for lid in names}
         if not facts.line_ids:
             return await self._ask_which_item(ticket_id, order.order_id, facts)
 
         request = self._request(facts, order.is_gift, requester, email)
-        history = CustomerHistory(await self.s.customer_returns(email, policy.returns_lookback_days))
+        history = CustomerHistory(await self.s.customer_returns(customer or email, policy.returns_lookback_days))
         decision = decide(policy, order, request, history, now)
         key = _decision_key(order.order_id, request)
 
@@ -111,7 +114,7 @@ class RefundDesk:
         if decision.kind is Kind.RESOLVE and any(i.remedy is Remedy.REPLACEMENT for i in decision.items):
             decision, request = await self._try_replacements(decision, request, order, history, now, key)
 
-        result = await self._finish(ticket_id, order.order_id, decision, key, email)
+        result = await self._finish(ticket_id, order.order_id, decision, key, customer or email, skus)
         self.state.save_decision(key, ticket_id, policy.version, result)
         return result
 
@@ -126,8 +129,8 @@ class RefundDesk:
                 return orders[0]
             if len(orders) > 1:
                 # DEFAULT: several orders and no number -> the most recently delivered one.
-                return max(orders, key=lambda o: str(pick(o, "delivered_on", "delivery_date", "delivered_at",
-                                                          default="")))
+                return max(orders, key=lambda o: str(pick(o.get("order", o), "delivered_on", "delivery_date",
+                                                          "delivered_at", default="")))
         return None
 
     def _request(self, f: Facts, is_gift: bool, requester: str, order_email_: str) -> ReturnRequest:
@@ -151,7 +154,8 @@ class RefundDesk:
         return decide(policy, order, req, history, now), req
 
     # ---- carrying out a decision ----------------------------------------------------------
-    async def _finish(self, ticket_id: str, order_id: str | None, d: Decision, key: str, email: str) -> dict:
+    async def _finish(self, ticket_id: str, order_id: str | None, d: Decision, key: str, customer: str,
+                      skus: dict[str, str] | None = None) -> dict:
         if d.kind is Kind.ASK_IDENTIFICATION:
             await self.s.reply(ticket_id, replies.reply_for(d), idem_key("reply", ticket_id, key))
             await self.s.set_status(ticket_id, d.ticket_status.value, idem_key("status", ticket_id, key))
@@ -162,7 +166,7 @@ class RefundDesk:
             await self.s.set_status(ticket_id, d.ticket_status.value, idem_key("status", ticket_id, key))
             return {"status": "handled", "summary": "handed to a person (R11): " + " ".join(d.reasons)}
 
-        plan = self._plan(ticket_id, order_id, d, key, email)
+        plan = self._plan(ticket_id, order_id, d, key, customer, skus or {})
         if d.requires_approval:
             approval_id = await self.s.request_approval(
                 d.approval_amount_cents,
@@ -176,13 +180,15 @@ class RefundDesk:
         await self._run(plan)
         return {"status": "handled", "summary": _summary(d)}
 
-    def _plan(self, ticket_id: str, order_id: str, d: Decision, key: str, email: str) -> dict:
+    def _plan(self, ticket_id: str, order_id: str, d: Decision, key: str, customer: str,
+              skus: dict[str, str]) -> dict:
         """Everything to do, as data, with every key fixed now. Stored as-is when approval is needed."""
         acts: list[dict[str, Any]] = []
         moving = {Remedy.REFUND, Remedy.CREDIT, Remedy.EXCHANGE, Remedy.REPLACEMENT}
-        if any(i.remedy in moving for i in d.items):
-            acts.append({"op": "label", "order_id": order_id, "free": d.free_label,
-                         "key": idem_key("label", order_id, key)})
+        for i in d.items:   # one return label per line coming back
+            if i.remedy in moving:
+                acts.append({"op": "label", "order_id": order_id, "line_id": i.line_id, "free": d.free_label,
+                             "key": idem_key("label", order_id, key, i.line_id)})
         for line_id, cents in d.line_amounts:
             parts = next((i.part_ids for i in d.items if i.line_id == line_id), ())
             acts.append({"op": "refund", "order_id": order_id, "line_id": line_id, "amount_cents": cents,
@@ -191,12 +197,15 @@ class RefundDesk:
             acts.append({"op": "refund", "order_id": order_id, "line_id": None, "amount_cents": d.shipping_refund_cents,
                          "reason": "R5 shipping", "key": idem_key("refund-shipping", order_id)})
         if d.credit_cents:
-            acts.append({"op": "credit", "order_id": order_id, "email": email, "amount_cents": d.credit_cents,
+            credit_line = next((i.line_id for i in d.items if i.remedy is Remedy.CREDIT),
+                               d.items[0].line_id if d.items else "")
+            acts.append({"op": "credit", "order_id": order_id, "line_id": credit_line, "customer": customer,
+                         "amount_cents": d.credit_cents,
                          "reason": ", ".join(d.rules), "key": idem_key("credit", key)})
         for i in d.items:
             if i.remedy is Remedy.EXCHANGE:
                 acts.append({"op": "exchange", "order_id": order_id, "line_id": i.line_id,
-                             "key": idem_key("exchange", key, i.line_id)})
+                             "sku": skus.get(i.line_id, i.line_id), "key": idem_key("exchange", key, i.line_id)})
         acts.append({"op": "reply", "ticket_id": ticket_id, "body": replies.reply_for(d, after_approval=d.requires_approval),
                      "key": idem_key("reply", ticket_id, key, "final")})
         acts.append({"op": "status", "ticket_id": ticket_id, "status": d.ticket_status.value,
@@ -207,13 +216,14 @@ class RefundDesk:
         for a in plan["actions"]:
             op = a["op"]
             if op == "label":
-                await self.s.label(a["order_id"], a["free"], a["key"])
+                await self.s.label(a["order_id"], a.get("line_id") or "", a["free"], a["key"])
             elif op == "refund":
                 await self.s.refund(a["order_id"], a["line_id"], a["amount_cents"], a["reason"], a["key"])
             elif op == "credit":
-                await self.s.credit(a["order_id"], a["email"], a["amount_cents"], a["reason"], a["key"])
+                await self.s.credit(a["order_id"], a.get("line_id") or "", a.get("customer") or a.get("email", ""),
+                                    a["amount_cents"], a["reason"], a["key"])
             elif op == "exchange":
-                await self.s.exchange(a["order_id"], a["line_id"], a["key"])
+                await self.s.exchange(a["order_id"], a["line_id"], a.get("sku") or a["line_id"], a["key"])
             elif op == "reply":
                 await self.s.reply(a["ticket_id"], a["body"], a["key"])
             elif op == "status":
