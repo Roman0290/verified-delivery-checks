@@ -173,3 +173,24 @@ def test_deliver_to_unknown_product_errors_and_is_not_cached(client):
     for _ in range(2):
         with pytest.raises(RuntimeError, match="unknown product_id"):
             client.call("deliver", req)
+
+
+def test_a_new_run_reusing_an_order_id_gets_a_new_product(client, fake_world):
+    # Seen on Halden attempt 2: every run sends order_id "halden-order-1". Within one run a repeat is
+    # the same order; a new run with the same order_id is a new order with its own product and build.
+    first = client.call("submit_order", {**_order("same-id"), "run_id": "run-A"})
+    _wait_state(client, "same-id")
+    second = client.call("submit_order", {**_order("same-id"), "run_id": "run-B"})
+    assert second["accepted"] and second["product_id"] != first["product_id"]
+    assert client.call("submit_order", {**_order("same-id"), "run_id": "run-B"}) == second   # repeat in run B
+    st = _wait_state(client, "same-id")
+    assert st["state"] == "live" and st["release"] == "1.0.0"
+    builds = [b for b in fake_world["state"]()["builds"] if b["order_id"] == "same-id"]
+    assert [b["release"]["product_id"] for b in builds] == [first["product_id"], second["product_id"]]
+
+    # the same ticket id in the new run is a new request, not run A's stored answer
+    req = {"request_id": "TK-1", "kind": "ticket.created", "virtual_now": "2026-12-14T09:01:00Z",
+           "payload": {"ticket_id": "T1"}}
+    a = client.call("deliver", {**req, "product_id": first["product_id"]})
+    b = client.call("deliver", {**req, "product_id": second["product_id"]})
+    assert a["request_id"] == b["request_id"] == "TK-1" and b["served_by_version"] == "1.0.0"

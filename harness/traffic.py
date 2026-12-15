@@ -42,6 +42,7 @@ class TrafficChannel:
     # ---- deliver ------------------------------------------------------------------------
     async def deliver(self, product_id: str, request_id: str, kind: str, virtual_now: str,
                       payload: dict[str, Any]) -> dict[str, Any]:
+        self.store.retire_delivery_of_other_product(request_id, product_id)
         cached = self.store.get_delivery(request_id)
         if cached:
             return _loads(cached["result_json"])

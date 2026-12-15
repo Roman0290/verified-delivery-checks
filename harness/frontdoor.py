@@ -33,10 +33,11 @@ class FrontDoorError(Exception):
         self.code = code
 
 
-def product_id_for(client_name: str, order_id: str) -> str:
-    """Deterministic, so the same order always maps to the same product."""
+def product_id_for(client_name: str, order_id: str, run_id: str = "") -> str:
+    """Deterministic, so the same order of the same run always maps to the same product. The run
+    is part of it: Sim Hours reuses order ids across runs, and each run builds its own product."""
     slug = re.sub(r"[^a-z0-9]+", "-", (client_name or "product").lower()).strip("-")[:32] or "product"
-    return f"{slug}-{hashlib.sha256(order_id.encode()).hexdigest()[:8]}"
+    return f"{slug}-{hashlib.sha256(f'{run_id}/{order_id}'.encode()).hexdigest()[:8]}"
 
 
 def _accepted(kind: str, product_id: str) -> dict[str, Any]:
@@ -70,6 +71,8 @@ class FrontDoor:
     async def submit_order(self, order_id: str, run_id: str, kind: str, client_name: str, request_text: str,
                            world: dict[str, Any], virtual_now: str, product_id: str | None = None,
                            model_gateway: dict[str, Any] | None = None, **_extra: Any) -> dict[str, Any]:
+        if self.store.retire_order_of_other_run(order_id, run_id):
+            log.info("order %s was used by an earlier run; this run's order is new", order_id)
         existing = self.store.get_order(order_id)
         if existing:  # the same order_id twice is one order, with exactly the same answer
             return _accepted(existing["kind"], existing["product_id"])
@@ -79,7 +82,7 @@ class FrontDoor:
             if not product_id or not self.store.get_product(product_id):
                 raise FrontDoorError("unknown_product", "a change order needs the product_id of an existing product")
         else:
-            product_id = product_id_for(client_name, order_id)
+            product_id = product_id_for(client_name, order_id, run_id)
 
         order = {"order_id": order_id, "run_id": run_id, "kind": kind, "product_id": product_id,
                  "client_name": client_name, "request_text": request_text, "world": world,

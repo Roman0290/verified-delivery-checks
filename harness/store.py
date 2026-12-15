@@ -101,6 +101,15 @@ class Store:
                                     (product_id,)).fetchall()
         return [dict(r) for r in rows]
 
+    def retire_order_of_other_run(self, order_id: str, run_id: str) -> bool:
+        """Sim Hours reuses order ids across runs (every Halden run sends halden-order-1). An order
+        is one order only within its run: a row left by another run is renamed order_id@run_id so
+        the new run's order is new. Returns True if a row was renamed."""
+        with self._lock:
+            cur = self._db.execute("UPDATE orders SET order_id = order_id || '@' || run_id "
+                                   "WHERE order_id = ? AND run_id != ?", (order_id, run_id))
+            return cur.rowcount > 0
+
     def insert_order_if_new(self, order: dict) -> bool:
         """Insert; return False if the order_id already exists (same order twice is one order)."""
         ts = now_iso()
@@ -156,6 +165,11 @@ class Store:
         return self._one("SELECT * FROM versions WHERE product_id = ? AND version = ?", product_id, version)
 
     # ---- deliveries ---------------------------------------------------------------------
+    def retire_delivery_of_other_product(self, request_id: str, product_id: str) -> None:
+        """Request ids (ticket ids) repeat across runs; a stored answer counts only for its product."""
+        self._exec("UPDATE deliveries SET request_id = request_id || '@' || product_id "
+                   "WHERE request_id = ? AND product_id != ?", request_id, product_id)
+
     def get_delivery(self, request_id: str) -> dict | None:
         return self._one("SELECT * FROM deliveries WHERE request_id = ?", request_id)
 
