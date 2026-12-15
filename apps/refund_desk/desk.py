@@ -20,6 +20,7 @@ import logging
 from dataclasses import replace
 from datetime import datetime, timezone
 from typing import Any
+from pathlib import Path
 
 from harness.world import idem_key
 
@@ -60,6 +61,8 @@ class RefundDesk:
         self.state = state
         self.schedule = schedule
         self.extractor = extractor or HeuristicExtractor()
+        self.case_log: Path | None = None   # one JSON line per ticket: what we read and what we decided
+        self._case: dict = {}
 
     async def handle(self, kind: str, payload: dict, virtual_now: str) -> dict[str, str]:
         now = _ts(virtual_now)
@@ -73,6 +76,28 @@ class RefundDesk:
 
     # ---- ticket.created ---------------------------------------------------------------------
     async def ticket_created(self, payload: dict, now: datetime) -> dict[str, str]:
+        self._case = {"payload": payload, "virtual_now": now.isoformat()}
+        try:
+            result = await self._ticket_created(payload, now)
+            self._case["result"] = result
+            return result
+        except Exception as e:
+            self._case["error"] = f"{type(e).__name__}: {e}"
+            raise
+        finally:
+            self._log_case()
+
+    def _log_case(self) -> None:
+        if not self.case_log:
+            return
+        try:
+            self.case_log.parent.mkdir(parents=True, exist_ok=True)
+            with self.case_log.open("a") as f:
+                f.write(json.dumps(self._case, default=str) + "\n")
+        except Exception as e:  # noqa: BLE001 - the log must never break a delivery
+            log.warning("case log failed: %s", e)
+
+    async def _ticket_created(self, payload: dict, now: datetime) -> dict[str, str]:
         ticket = payload.get("ticket") or {}
         ticket_id = str(pick(ticket, "ticket_id", "id", default=None) or pick(payload, "ticket_id", "id"))
         if not ticket or not pick(ticket, "body", "message", "text", "description"):
@@ -81,6 +106,7 @@ class RefundDesk:
         requester = str(pick(ticket, "customer_email", "requester_email", "email", "from", default="")).lower()
         opened = _ts(pick(ticket, "created_at", "opened_at", default=None) or now.isoformat())
         policy = self.schedule.policy_for(opened)
+        self._case.update(ticket=ticket, text=text, opened=opened.isoformat(), policy=policy.version)
 
         facts = self.extractor.extract(text)
         # payload order_id is "" when the customer gave none
@@ -90,6 +116,7 @@ class RefundDesk:
             return await self._finish(ticket_id, None, decide(policy, None, None, CustomerHistory(), now),
                                       "noorder", requester)
 
+        self._case["order"] = order_raw
         names = line_names(order_raw)
         kits = kit_part_names(order_raw)
         for lid, parts in kits.items():  # let a customer name a kit by its parts
@@ -105,6 +132,8 @@ class RefundDesk:
         request = self._request(facts, order.is_gift, requester, email)
         history = CustomerHistory(await self.s.customer_returns(customer or email, policy.returns_lookback_days))
         decision = decide(policy, order, request, history, now)
+        self._case.update(facts=repr(facts), returns_in_lookback=history.returns_in_lookback,
+                          decision=repr(decision))
         key = _decision_key(order.order_id, request)
 
         stored = self.state.get_decision(key)

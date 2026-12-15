@@ -23,7 +23,7 @@ from .world import WorldClient, WorldError
 
 log = logging.getLogger("harness.discovery")
 
-MAX_QUESTIONS = 30          # of the 60 allowed per order: leave room for follow-ups and the change order
+MAX_QUESTIONS = 50   # of the 60 allowed per order; the rest is kept for the change order
 
 
 @dataclass(frozen=True)
@@ -114,7 +114,7 @@ async def run_discovery(world: WorldClient, view: Any, *, order: dict, conversat
     people = _people(view)
     answers: list[dict] = []
     asked = skipped = 0
-    for q in questions:
+    for q in (*questions, *_their_questions(people)):
         if asked >= max_questions:
             break
         pid = find_person(people, q.who)
@@ -136,6 +136,27 @@ async def run_discovery(world: WorldClient, view: Any, *, order: dict, conversat
     path = data_dir / "discovery" / f"{order['order_id']}.json"
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(out, indent=2))
+    return out
+
+
+CATCH_ALL = ("Is there anything about how returns and refunds should be handled that we have not asked "
+             "about, and that the software must get right?")
+
+
+def _their_questions(people: list[dict]) -> list[Question]:
+    """Each person's own suggested questions from view, then one open question to each person:
+    the requirements nobody thought to write down."""
+    out: list[Question] = []
+    for p in people:
+        pid = _person_id(p)
+        if not pid:
+            continue
+        for text in p.get("suggested_questions") or []:
+            out.append(Question((pid,), str(text)[:500], "their suggested question"))
+    for p in people:
+        pid = _person_id(p)
+        if pid:
+            out.append(Question((pid,), CATCH_ALL, "anything else"))
     return out
 
 

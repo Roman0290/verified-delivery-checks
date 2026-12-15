@@ -49,6 +49,8 @@ async def lifespan(_app):
                         retry_budget_s=float(os.environ.get("APP_RETRY_BUDGET_S", "90")))
     schedule = PolicySchedule(json.loads(os.environ.get("APP_POLICY_SCHEDULE", '[{"from": null, "policy": "v1"}]')))
     desk = RefundDesk(Services(world), DeskState(Path(os.environ["APP_STATE_DB"])), schedule)
+    # git-ignored, next to the state DB: lets a debrief case be traced to the ticket text and order
+    desk.case_log = Path(os.environ["APP_STATE_DB"]).parent / f"{PRODUCT_ID}-cases.jsonl"
     try:
         yield
     finally:
