@@ -41,6 +41,7 @@ log = logging.getLogger("harness.relay")
 # waits more than ~WAIT_S. (Measured 2026-12-15: replies 12-19 s late with two 20 s polls.)
 POLLERS = int(os.environ.get("RELAY_POLLERS", "1"))     # the relay allows at most 4 concurrent polls
 WAIT_S = int(os.environ.get("RELAY_WAIT_S", "2"))       # 0-25; 600 polls/min allowed
+KEEP_WARM_S = 4.0     # ping the ack/reply connection this often
 SECRET_FIELDS = ("factory_token", "app_token", "webhook_secret", "inbound_secret")
 
 
@@ -122,13 +123,33 @@ class RelayLoop:
         self._stop.set()
 
     async def run(self) -> None:
-        pollers = [asyncio.create_task(self._poll(i, c)) for i, c in enumerate(self.pollers)]
+        # Warm every connection before the first item: a cold one costs seconds, and health
+        # must be answered within 5 s of being sent.
+        for c in {id(c): c for c in (*self.pollers, self.relay)}.values():
+            try:
+                if hasattr(c, "warm"):
+                    await c.warm()
+            except Exception as e:  # noqa: BLE001 - the poll loop retries; warming is best effort
+                log.warning("warming a relay connection failed: %s", e)
+        log.info("relay: connected, polling (pollers=%d, wait_s=%d)", len(self.pollers), WAIT_S)
+        tasks = [asyncio.create_task(self._poll(i, c)) for i, c in enumerate(self.pollers)]
+        tasks.append(asyncio.create_task(self._keep_warm()))
         await self._stop.wait()
-        for p in pollers:
+        for p in tasks:
             p.cancel()
-        await asyncio.gather(*pollers, return_exceptions=True)
+        await asyncio.gather(*tasks, return_exceptions=True)
         if self._tasks:
             await asyncio.wait(self._tasks, timeout=30)
+
+    async def _keep_warm(self) -> None:
+        """Ping on the ack/reply connection every few seconds so it stays open and fast."""
+        while not self._stop.is_set():
+            await asyncio.sleep(KEEP_WARM_S)
+            if hasattr(self.relay, "ping"):
+                try:
+                    await self.relay.ping()
+                except Exception as e:  # noqa: BLE001
+                    log.debug("keep-warm ping failed: %s", e)
 
     async def _poll(self, n: int, client) -> None:
         backoff = 1.0
@@ -154,8 +175,10 @@ class RelayLoop:
         age = _age_ms(item)
         t0 = time.monotonic()
         append_jsonl(self.inbox_log, {"at": now_iso(), "age_ms": age, "item": redact(item)})
-        # Ack while the work runs: one round trip less before the reply.
-        ack = asyncio.create_task(self._ack(message_id))
+        # health/probe are answered at once: the reply is the only call (deadline 5 s).
+        # Other items are acked while the work runs, so a long one is not re-offered after 30 s.
+        quick = kind in ("health", "probe")
+        ack = None if quick else asyncio.create_task(self._ack(message_id))
 
         dedupe_id = "relay:" + str(_pick(item, "webhook_id", "webhook-id") or message_id)
         stored = self.door.store.get_webhook_response(dedupe_id)
@@ -173,7 +196,8 @@ class RelayLoop:
             except Exception as e:  # noqa: BLE001 - one bad item must not stop the loop
                 log.exception("item %s (%s) crashed", message_id, kind)
                 result = {"error": {"code": "internal_error", "message": f"{type(e).__name__}: {e}"[:500]}}
-        await ack
+        if ack is not None:
+            await ack
         status = await self._reply(message_id, **result)
         log.info("%s %s %s: received %s ms after sent, answered in %d ms -> %s", kind, item.get("tool") or "",
                  message_id, age, (time.monotonic() - t0) * 1000, status)

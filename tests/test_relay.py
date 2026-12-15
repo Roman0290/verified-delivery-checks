@@ -117,7 +117,8 @@ async def test_health_call_webhook_and_repeats(relay_env):
     relay.offer({"message_id": "m-4", "kind": "call", "tool": "order_status", "arguments": {"order_id": "nope"}})
     await relay.wait_replies(6)
     assert relay.replies[5]["error"]["code"] == "unknown_order"
-    assert set(relay.acks) >= {"m-health", "m-1", "m-2", "m-3", "m-4"}
+    assert set(relay.acks) >= {"m-1", "m-2", "m-3", "m-4"}
+    assert "m-health" not in relay.acks   # health is replied at once, without an ack
 
 
 def test_parsers_and_redaction():

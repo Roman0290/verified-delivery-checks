@@ -93,7 +93,9 @@ class WorldClient:
         self.call_log = call_log              # data/world_calls/<run>.jsonl (git-ignored)
         self.retry_budget_s = retry_budget_s
         self.max_attempts = max_attempts
-        self._http = http or httpx.AsyncClient(timeout=httpx.Timeout(timeout_s, connect=10.0))
+        # Long keep-alive: a reused warm connection answers in ~0.3 s; a new one costs 1-2.5 s.
+        self._http = http or httpx.AsyncClient(timeout=httpx.Timeout(timeout_s, connect=10.0),
+                                               limits=httpx.Limits(keepalive_expiry=120.0))
         self._owns_http = http is None
         self._session_id: str | None = None
         self._protocol: str = PROTOCOL_VERSION
@@ -158,6 +160,18 @@ class WorldClient:
             cursor = result.get("nextCursor")
             if not cursor:
                 return tools
+
+    async def warm(self) -> None:
+        """Open the connection and the MCP session now, so the next call is fast."""
+        await self._ensure_initialized()
+
+    async def ping(self) -> None:
+        """A cheap request that keeps the connection warm (MCP ping; tools/list if ping is not served)."""
+        await self._ensure_initialized()
+        try:
+            await self._rpc("ping", {})
+        except WorldToolError:
+            await self._rpc("tools/list", {})
 
     # convenience wrappers for the run-control tools
     async def view(self) -> Any:
