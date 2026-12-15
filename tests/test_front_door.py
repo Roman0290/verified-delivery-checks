@@ -102,8 +102,8 @@ def test_same_webhook_id_retry_gets_the_first_result(client):
     time.sleep(1.1)   # a new timestamp, so a new signature
     again = client.call("submit_order", order, webhook_id="msg_retry_1", rpc_id=9001)
     assert again == first and first["message"] == "new_product order accepted"
-    # The same order under a new webhook-id is still one order (idempotent on order_id).
-    assert client.call("submit_order", order)["message"] == "order already received"
+    # The same order under a new webhook-id: one order, and exactly the same answer.
+    assert client.call("submit_order", order) == first
     _wait_state(client, "ord-retry")
 
 
@@ -111,7 +111,7 @@ def test_full_path_with_idempotency_and_blue_green(client, server, fake_world):
     # submit_order twice -> one order, one product
     a = client.call("submit_order", _order("ord-1"))
     b = client.call("submit_order", _order("ord-1"))
-    assert a["accepted"] and a["product_id"] == b["product_id"]
+    assert a["accepted"] and a == b
     pid = a["product_id"]
     st = _wait_state(client, "ord-1")
     assert st["state"] == "live" and st["release"] == "1.0.0"

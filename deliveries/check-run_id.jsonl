@@ -1,0 +1,1 @@
+{"answered_at": "2026-12-15T14:33:02.638+00:00", "kind": "check-kind", "product_id": "check-client-name-c68cadec", "received_at": "2026-12-15T14:33:02.632+00:00", "request_id": "check-request_id", "served_by_version": "1.0.0", "status": "rejected", "summary": "stub app 1.0.0: no policy implemented, no action taken on check-kind", "virtual_now": "2026-01-05T08:00:00+00:00"}

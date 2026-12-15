@@ -39,6 +39,12 @@ def product_id_for(client_name: str, order_id: str) -> str:
     return f"{slug}-{hashlib.sha256(order_id.encode()).hexdigest()[:8]}"
 
 
+def _accepted(kind: str, product_id: str) -> dict[str, Any]:
+    """submit_order's answer. Built only from what is stored with the order, so a repeat of the
+    same order_id (any message, any time) gets exactly the first answer."""
+    return {"accepted": True, "product_id": product_id, "message": f"{kind} order accepted"}
+
+
 class FrontDoor:
     def __init__(self, settings: Settings, transport: str):
         self.settings = settings
@@ -65,8 +71,8 @@ class FrontDoor:
                            world: dict[str, Any], virtual_now: str, product_id: str | None = None,
                            model_gateway: dict[str, Any] | None = None, **_extra: Any) -> dict[str, Any]:
         existing = self.store.get_order(order_id)
-        if existing:  # the same order_id twice is one order
-            return {"accepted": True, "product_id": existing["product_id"], "message": "order already received"}
+        if existing:  # the same order_id twice is one order, with exactly the same answer
+            return _accepted(existing["kind"], existing["product_id"])
         if kind not in ORDER_KINDS:
             raise FrontDoorError("invalid_kind", f"kind must be one of {ORDER_KINDS}")
         if kind == "change":
@@ -81,7 +87,9 @@ class FrontDoor:
         if self.store.insert_order_if_new(order):
             self.store.ensure_product(product_id, run_id, client_name)
             self.pipeline.start(order_id)
-        return {"accepted": True, "product_id": product_id, "message": f"{kind} order accepted"}
+        else:   # lost a race with a concurrent repeat: answer from the stored order
+            product_id = self.store.get_order(order_id)["product_id"]
+        return _accepted(kind, product_id)
 
     async def order_status(self, order_id: str, **_extra: Any) -> dict[str, Any]:
         o = self.store.get_order(order_id)
