@@ -32,7 +32,12 @@ mcp = MCPServer(name="fake-world")
 @mcp.tool()
 async def view() -> dict:
     return {"virtual_now": "2026-12-14T09:00:00Z",
-            "people": [{"persona_id": "rosa", "role": "head of customer operations"}],
+            "people": [
+                {"id": "rosa", "display_name": "Rosa Mendes", "role": "head of customer operations"},
+                {"id": "tomas", "display_name": "Tomás Reyes", "role": "finance lead"},
+                {"id": "ivy", "display_name": "Ivy Chen", "role": "support team lead"},
+                {"id": "sam", "display_name": "Sam Okoro", "role": "it engineer"},
+            ],
             "actions": ["ask_person", "mark_build_complete", "report_change_live"]}
 
 

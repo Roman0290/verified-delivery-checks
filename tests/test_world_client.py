@@ -15,7 +15,7 @@ async def test_view_over_sse_session(fake_world, tmp_path):
     w = client(fake_world, tmp_path)
     try:
         v = await w.view()
-        assert v["people"][0]["persona_id"] == "rosa"
+        assert v["people"][0]["id"] == "rosa"
         assert w._session_id  # the fake world is stateful: a session was opened and reused
         assert (await w.view())["virtual_now"]
     finally:

@@ -34,9 +34,9 @@ class Policy:
     handoff_returns_threshold: int = 3      # R11: MORE than 3 returns in the lookback -> person
     returns_lookback_days: int = 90         # R11
     holiday: HolidayWindow | None = None
-    # DEFAULT: which calendar date "today" is. The brief says virtual time drives every date rule
-    # but not in which zone; Halden Trail is in Denver. Confirm with Sam (IT) or Ivy.
-    timezone: str = "UTC"
+    # DEFAULT: which calendar date "today" is. The scenario runs its clock in US Eastern
+    # (shift Mon 08:00 - Tue 20:00 US Eastern). Confirm with Sam (IT) or Ivy in discovery.
+    timezone: str = "America/New_York"
 
 
 POLICY_V1 = Policy(version="v1")

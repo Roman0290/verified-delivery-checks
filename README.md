@@ -4,8 +4,8 @@ A delivery harness for TRP2 Week 2: it takes a client's order from Sim Hours and
 the product it builds. It also serves that product's live traffic and ships changes
 while the product keeps running.
 
-**Status: front door scaffold.** The contract tools, Sim Hours auth and the traffic channel
-work. Idempotent delivery, versioned deploy and the blue-green switch work too. The world
+**Status: front door scaffold.** The contract tools over relay and HTTPS (Standard Webhooks),
+and the traffic channel work. Idempotent delivery, versioned deploy and the blue-green switch work too. The world
 client works, and the pipeline calls `view`, `mark_build_complete` and `report_change_live`.
 These parts are still placeholders:
 - discovery questions (`ask_person` is ready but not used by the pipeline yet)
@@ -16,23 +16,44 @@ These parts are still placeholders:
 
 ```bash
 python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
-export SIMHOURS_SECRET=<registration secret from Sim Hours>
-.venv/bin/python -m harness.server          # serves http://0.0.0.0:$PORT (default 8000)
 ```
 
-- MCP endpoint: `POST /mcp` (Streamable HTTP, stateless, JSON responses)
-- Health check: `GET /health`, which needs no auth
-- Https for Sim Hours: put a tunnel in front, for example `cloudflared tunnel --url http://localhost:8000`.
-  Then register `https://<tunnel-host>/mcp` under **My agents → Harness**.
+Secrets go in `.env` (git-ignored, read at start; real environment variables win):
+
+```bash
+printf 'SIMHOURS_RELAY_KEY=%s\n' 'swrelay.v1...' > .env && chmod 600 .env
+```
+
+### Relay transport (laptop, behind NAT): recommended
+
+Register under **My agents → Endpoints → New endpoint**, contract `factory@1.0.0`, transport **Relay**.
+Save the shown-once `swrelay.v1...` key as `SIMHOURS_RELAY_KEY`. Then:
+
+```bash
+.venv/bin/python -m harness.relay
+```
+
+The harness connects out to `SIMHOURS_RELAY_URL` (default `https://simhours.10academy.org/api/mcp/relay`)
+and loops `endpoint_inbox_next → endpoint_inbox_ack → handle → endpoint_reply`. No tunnel or public URL.
+World webhooks (`approval.decided`, `refund.settled`) arrive the same way. Raw items, with tokens
+blanked, are logged to `data/relay/inbox.jsonl` (git-ignored).
+
+### HTTPS transport (public host or tunnel)
+
+Register the public `https://<host>/mcp` URL and save the shown-once `whsec_...` secret as
+`SIMHOURS_SIGNING_SECRET`. Then `.venv/bin/python -m harness.server` (port `$PORT`, default 8000).
+Every call must carry valid Standard Webhooks headers (`webhook-id`, `webhook-timestamp`,
+`webhook-signature`), at most 5 minutes off. A repeated `webhook-id` gets the first answer back.
+Not done yet for HTTPS: a `webhook_url` for world webhooks (use the relay).
 
 For local development without signing, set `ALLOW_UNSIGNED=1`. Never set it on a public address.
 
-### Call it like Sim Hours does
+### Call it like Sim Hours does (HTTPS)
 
 ```bash
-SIMHOURS_SECRET=... .venv/bin/python scripts/call.py tools
-SIMHOURS_SECRET=... .venv/bin/python scripts/call.py describe
-SIMHOURS_SECRET=... .venv/bin/python scripts/call.py order_status '{"order_id": "..."}'
+SIMHOURS_SIGNING_SECRET=whsec_... .venv/bin/python scripts/call.py tools
+SIMHOURS_SIGNING_SECRET=whsec_... .venv/bin/python scripts/call.py describe
+SIMHOURS_SIGNING_SECRET=whsec_... .venv/bin/python scripts/call.py order_status '{"order_id": "..."}'
 ```
 
 ### Tests
@@ -41,27 +62,31 @@ SIMHOURS_SECRET=... .venv/bin/python scripts/call.py order_status '{"order_id": 
 .venv/bin/python -m pytest -q
 ```
 
+`tests/test_relay.py` drives the relay loop with a fake relay (health, calls, re-offered items, webhooks, errors).
 `tests/test_front_door.py` starts the real server and calls it with signed requests. It covers:
-- refused unsigned calls
+- refused unsigned, badly signed and stale calls
+- a retry with the same `webhook-id` getting the first answer back
 - `describe`
 - `submit_order` idempotency
 - `deliver` idempotency, both sequential and concurrent
-- a change order that switches v1 to v2, with later traffic served by v2
+- a change order that switches 1.0.0 to 1.1.0, with later traffic served by 1.1.0
 - the committed records, checked to contain no tokens
 
 ## Layout
 
 | Path | What it is |
 |---|---|
-| `harness/server.py` | Front door: the MCP tools `describe`, `submit_order`, `order_status`, `deliver` |
-| `harness/signing.py` | Bearer and HMAC-SHA256 checks over the raw body, with a freshness window |
+| `harness/frontdoor.py` | Front door behaviour, shared by both transports: `describe`, `submit_order`, `order_status`, `deliver`, world webhooks |
+| `harness/relay.py` | Relay transport: polls the Sim Hours relay, answers each item, stores first answers per message |
+| `harness/server.py` | HTTPS transport: the same tools as an MCP Streamable HTTP server |
+| `harness/signing.py` | Standard Webhooks check over the raw body (5-minute window), first-answer cache per `webhook-id` |
 | `harness/traffic.py` | Traffic channel: routes to the live version, answers each `request_id` once, pins each request to a version, drains the old version |
 | `harness/deploy.py` | Runs each product version as its own process and port, and health-checks it |
 | `harness/orders.py` | The stage loop run in the background per order; writes a ledger entry per stage |
 | `harness/store.py` | SQLite state in `data/` (git-ignored: it holds world tokens) |
 | `harness/records.py` | Committed records: `deliveries/<run_id>.jsonl`, `ledger/<product_id>.jsonl` |
 | `apps/stub/` | Placeholder product app (answers `rejected`, takes no action) |
-| `apps/refund_desk/` | Halden Trail refund desk, **hand-written** (not generated by the harness): `policy.py` (v1, v2 as data), `engine.py` (pure decision, cents), `extract.py` (ticket text to facts, keyword-based), `services.py` (every world call; field names still assumed), `desk.py` (plans, approvals, exactly-once keys), `state.py` (SQLite shared by all versions), `app.py` (HTTP) |
+| `apps/refund_desk/` | Halden Trail refund desk, **hand-written** (not generated by the harness): `policy.py` (v1, v2 as data), `engine.py` (pure decision, cents), `extract.py` (ticket text to facts, keyword-based), `services.py` (every world call; arguments fitted to the real schemas), `desk.py` (plans, approvals, exactly-once keys), `state.py` (SQLite shared by all versions), `app.py` (HTTP) |
 | `scripts/mutate_engine.py` | Plants bugs in the engine and records which tests catch them |
 | `harness/world.py` | World client: MCP over JSON or SSE, retries with backoff, refuses changing calls without an idempotency key, logs `ask_person` to `conversations/` |
 | `scripts/call.py` | Signed test client for the front door |
@@ -69,6 +94,9 @@ SIMHOURS_SECRET=... .venv/bin/python scripts/call.py order_status '{"order_id": 
 | `tests/fake_world.py` | Fake world for tests: SSE sessions, a help desk that returns 503, refunds keyed on idempotency |
 
 ## Contract details we rely on
+
+- **Versions** are `1.0.0` for the first release, then `1.1.0`, `1.2.0` per change. `order_status.release` is that string.
+- **Check contract** sends a synthetic `world.mcp_url`. World calls are made only to `https://` world addresses; otherwise the stub app is deployed and nothing is reported.
 
 - **Same `order_id` twice:** returns the first answer and starts no second pipeline.
 - **Same `request_id` twice:** returns the stored first answer and does not call the app again.

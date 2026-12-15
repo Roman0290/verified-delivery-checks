@@ -2,6 +2,7 @@
 
   ticket.created    -> read ticket and order -> facts -> engine -> act, or ask approval (deferred)
   approval.decided  -> run the exact plan stored when approval was asked (approved), or hand over
+  refund.settled    -> record it; nothing to do (refunds are final when made)
 
 Exactly once:
   - Every world-changing call carries a key built from the return's identity (order, line,
@@ -65,6 +66,8 @@ class RefundDesk:
             return await self.ticket_created(payload, now)
         if kind == "approval.decided":
             return await self.approval_decided(payload)
+        if kind == "refund.settled":
+            return self.refund_settled(payload)
         return {"status": "rejected", "summary": f"refund desk does not handle {kind}"}
 
     # ---- ticket.created ---------------------------------------------------------------------
@@ -79,8 +82,9 @@ class RefundDesk:
         policy = self.schedule.policy_for(opened)
 
         facts = self.extractor.extract(text)
-        order_raw = await self._find_order(pick(ticket, "order_id", "order_number", default=None) or facts.order_ref,
-                                           requester, facts.emails)
+        # payload order_id is "" when the customer gave none
+        given_ref = payload.get("order_id") or pick(ticket, "order_id", "order_number", default=None)
+        order_raw = await self._find_order(given_ref or facts.order_ref, requester, facts.emails)
         if order_raw is None:   # R9: ask, nothing else
             return await self._finish(ticket_id, None, decide(policy, None, None, CustomerHistory(), now),
                                       "noorder", requester)
@@ -228,8 +232,11 @@ class RefundDesk:
 
     # ---- approval.decided -----------------------------------------------------------------
     async def approval_decided(self, payload: dict) -> dict[str, str]:
-        event_id = str(pick(payload, "event_id", "id"))
+        """data = {approval_id, subject, amount, decision: approved|rejected, by}; the harness adds
+        event_id (the webhook-id). A duplicate under a new id is still safe: the approval moves
+        pending -> decided once, and the stored plan's money calls are keyed."""
         approval_id = str(pick(payload, "approval_id", "approval", default=""))
+        event_id = str(pick(payload, "event_id", "id", default="") or f"{approval_id}:{payload.get('decision')}")
         done = self.state.event_result(event_id)
         if done:
             return done   # duplicate event: same answer, nothing changes
@@ -252,6 +259,20 @@ class RefundDesk:
                                   idem_key("note", t, approval_id, "rejected"))
                 await self.s.set_status(t, "with_person", idem_key("status", t, approval_id, "rejected"))
                 result = {"status": "handled", "summary": f"approval {approval_id} rejected; handed to a person"}
+        self.state.claim_event(event_id)
+        self.state.set_event_result(event_id, result)
+        return result
+
+
+    def refund_settled(self, payload: dict) -> dict[str, str]:
+        """data = {refund_id, order_id, amount, status: settled}. Informational: nothing to undo or do."""
+        event_id = str(pick(payload, "event_id", default="") or f"settled:{payload.get('refund_id')}")
+        done = self.state.event_result(event_id)
+        if done:
+            return done
+        result = {"status": "handled",
+                  "summary": f"refund {payload.get('refund_id')} on order {payload.get('order_id')} settled "
+                             f"({replies.usd(int(payload.get('amount') or 0))})"}
         self.state.claim_event(event_id)
         self.state.set_event_result(event_id, result)
         return result

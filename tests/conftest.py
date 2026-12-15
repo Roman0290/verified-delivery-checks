@@ -10,6 +10,8 @@ import pytest
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
+# Tests never read the developer's .env (real secrets); child processes inherit this.
+os.environ["HARNESS_NO_DOTENV"] = "1"
 
 FACTORY_TOKEN = "FACTORY-TOKEN-7f3a"
 APP_TOKEN = "APP-TOKEN-91c2"

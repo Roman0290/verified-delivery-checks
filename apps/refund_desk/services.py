@@ -1,12 +1,17 @@
 """Every call the refund desk makes to the world's services, in one place.
 
-ASSUMED SHAPES: the argument and field names below are guesses from the brief's service list,
-not yet checked against the real world (run `scripts/world.py tools` on the practice copy and
-fix this file only). Parsing accepts several likely spellings; money accepts cents or dollars.
+From the Factory contract (Halden Trail, world 2.0.0): tool names are exact; amounts are US cents;
+helpdesk_get_ticket keeps the customer's message in the top-level `text`; channels are named
+without "#"; helpdesk_customer_returns takes (customer, days).
+
+STILL ASSUMED: exact argument names. Before each call the arguments are fitted to the tool's real
+input schema from tools/list (see ARG_ALIASES), so a wrong guess is renamed, not sent. Check the
+schemas with `scripts/world.py tools` on the practice copy and fix this file only.
 """
 
 from __future__ import annotations
 
+import logging
 from datetime import date, datetime
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Any
@@ -15,7 +20,41 @@ from harness.world import WorldClient
 
 from .engine import KitPart, Order, OrderLine
 
-APPROVAL_CHANNEL = "#refund-approvals"   # Sam (IT)
+APPROVAL_CHANNEL = "refund-approvals"   # contract: channel names without "#"
+
+log = logging.getLogger("refund_desk.services")
+
+# Our argument name -> the names a world schema might use instead, in order of preference.
+ARG_ALIASES: dict[str, tuple[str, ...]] = {
+    "ticket_id": ("ticket_id", "ticket", "id"),
+    "order_id": ("order_id", "order", "order_number"),
+    "line_id": ("line_id", "line", "item_id", "line_item_id"),
+    "customer_email": ("customer", "customer_email", "email", "customer_id"),
+    "amount_cents": ("amount", "amount_cents", "cents"),
+    "body": ("body", "text", "message", "reply", "note", "content"),
+    "summary": ("summary", "subject", "text", "message", "description", "reason"),
+    "reason": ("reason", "memo", "note"),
+    "free": ("free", "free_label", "waive_fee", "prepaid"),
+    "days": ("days", "lookback_days", "window_days"),
+}
+
+
+def fit_args(args: dict[str, Any], properties: set[str] | None) -> dict[str, Any]:
+    """Rename our arguments to the names the tool's schema declares; drop ones it has no place for.
+    With no schema known, send them unchanged."""
+    if not properties:
+        return args
+    out: dict[str, Any] = {}
+    for k, v in args.items():
+        if k in properties:
+            out.setdefault(k, v)
+            continue
+        target = next((a for a in ARG_ALIASES.get(k, ()) if a in properties and a not in out), None)
+        if target:
+            out[target] = v
+        else:
+            log.warning("dropping argument %s: not in schema %s", k, sorted(properties))
+    return out
 
 
 # ---- tolerant parsing --------------------------------------------------------------------
@@ -27,15 +66,23 @@ def pick(d: dict, *names: str, default: Any = None) -> Any:
 
 
 def money_cents(d: dict, *names: str, default: int = 0) -> int:
-    """Read money as integer cents from `<name>_cents` (int) or `<name>` (dollars)."""
+    """Read money as integer cents. The contract says Halden Trail amounts are US cents, so a
+    number is cents. Only a string written as dollars ("$18.00", "18.00") is converted."""
     for n in names:
-        if f"{n}_cents" in d and d[f"{n}_cents"] is not None:
-            return int(d[f"{n}_cents"])
-        if n in d and d[n] is not None:
-            v = d[n]
-            if isinstance(v, dict):  # {"amount": 180.0, "currency": "USD"} or {"cents": 18000}
-                return money_cents(v, "amount", "value") if "cents" not in v else int(v["cents"])
-            return int((Decimal(str(v)) * 100).quantize(Decimal("1"), rounding=ROUND_HALF_UP))
+        for key in (f"{n}_cents", n):
+            v = d.get(key)
+            if v is None:
+                continue
+            if isinstance(v, dict):  # {"cents": 18000} or {"amount": 18000, "currency": "USD"}
+                return int(v["cents"]) if "cents" in v else money_cents(v, "amount", "value")
+            if isinstance(v, bool):
+                continue
+            if isinstance(v, (int, float)):
+                return int(Decimal(str(v)).quantize(Decimal("1"), rounding=ROUND_HALF_UP))
+            text = str(v).strip().replace("$", "").replace(",", "")
+            if "." in text:
+                return int((Decimal(text) * 100).quantize(Decimal("1"), rounding=ROUND_HALF_UP))
+            return int(text)
     return default
 
 
@@ -54,11 +101,16 @@ def parse_order(raw: Any) -> Order:
             KitPart(str(pick(p, "part_id", "id", "sku", "name")), money_cents(p, "list_price", "price"))
             for p in pick(ln, "kit_parts", "parts", "components", default=[]) or []
         )
+        paid = money_cents(ln, "price_paid", "paid", "price", "amount")
+        refunded = money_cents(ln, "already_refunded", "refunded", "amount_refunded", default=-1)
+        if refunded < 0:   # only "remaining" given: what was paid minus what is left to refund
+            remaining = money_cents(ln, "remaining", "refundable", default=-1)
+            refunded = max(0, paid - remaining) if remaining >= 0 else 0
         lines.append(OrderLine(
             line_id=str(pick(ln, "line_id", "id", "sku", default=f"line-{i + 1}")),
-            price_paid_cents=money_cents(ln, "price_paid", "paid", "price", "amount"),
+            price_paid_cents=paid,
             final_sale=bool(pick(ln, "final_sale", "is_final_sale", default=False)),
-            already_refunded_cents=money_cents(ln, "already_refunded", "refunded", "amount_refunded"),
+            already_refunded_cents=refunded,
             kit_parts=parts,
         ))
     return Order(
@@ -103,24 +155,49 @@ def kit_part_names(raw: dict) -> dict[str, dict[str, str]]:
 class Services:
     def __init__(self, world: WorldClient):
         self.w = world
+        self._schemas: dict[str, set[str]] | None = None
+
+    async def _properties(self, tool: str) -> set[str] | None:
+        """The tool's input property names from tools/list, fetched once. None if unavailable."""
+        if self._schemas is None:
+            try:
+                tools = await self.w.list_tools()
+                self._schemas = {t["name"]: set((t.get("inputSchema") or {}).get("properties") or {})
+                                 for t in tools}
+            except Exception as e:  # noqa: BLE001 - fall back to our own names
+                log.warning("tools/list failed, sending arguments unchanged: %s", e)
+                return None
+        props = self._schemas.get(tool)
+        return (props - {"idempotency_key"}) if props else None
+
+    async def _call(self, tool: str, args: dict[str, Any], key: str | None = None) -> Any:
+        args = fit_args(args, await self._properties(tool))
+        return await self.w.call(tool, args, idempotency_key=key)
 
     # help desk
     async def get_ticket(self, ticket_id: str) -> dict:
-        t = await self.w.call("helpdesk_get_ticket", {"ticket_id": ticket_id})
-        return t.get("ticket", t) if isinstance(t, dict) else {"body": str(t)}
+        t = await self._call("helpdesk_get_ticket", {"ticket_id": ticket_id})
+        if not isinstance(t, dict):
+            return {"text": str(t)}
+        # Contract: {ticket_id, ticket, text, replies, merged_into}. The customer's message is in
+        # the top-level text (routine tickets keep ticket.text empty).
+        inner = t.get("ticket") if isinstance(t.get("ticket"), dict) else {}
+        merged = {**t, **inner}
+        merged["text"] = t.get("text") or inner.get("text") or ""
+        merged.pop("ticket", None)
+        return merged
 
     async def reply(self, ticket_id: str, body: str, key: str) -> Any:
-        return await self.w.call("helpdesk_reply", {"ticket_id": ticket_id, "body": body}, idempotency_key=key)
+        return await self._call("helpdesk_reply", {"ticket_id": ticket_id, "body": body}, key)
 
     async def note(self, ticket_id: str, body: str, key: str) -> Any:
-        return await self.w.call("helpdesk_note", {"ticket_id": ticket_id, "body": body}, idempotency_key=key)
+        return await self._call("helpdesk_note", {"ticket_id": ticket_id, "body": body}, key)
 
     async def set_status(self, ticket_id: str, status: str, key: str) -> Any:
-        return await self.w.call("helpdesk_set_status", {"ticket_id": ticket_id, "status": status},
-                                 idempotency_key=key)
+        return await self._call("helpdesk_set_status", {"ticket_id": ticket_id, "status": status}, key)
 
     async def customer_returns(self, email: str, days: int) -> int:
-        r = await self.w.call("helpdesk_customer_returns", {"customer_email": email, "days": days})
+        r = await self._call("helpdesk_customer_returns", {"customer_email": email, "days": days})
         if isinstance(r, list):
             return len(r)
         if isinstance(r, dict):
@@ -131,14 +208,14 @@ class Services:
     # payments and orders
     async def get_order(self, order_id: str) -> dict | None:
         try:
-            return await self.w.call("payments_get_order", {"order_id": order_id})
+            return await self._call("payments_get_order", {"order_id": order_id})
         except Exception as e:  # noqa: BLE001 - "not found" is an answer here, not a failure
             if "not found" in str(e).lower() or "unknown" in str(e).lower():
                 return None
             raise
 
     async def find_orders(self, email: str) -> list[dict]:
-        r = await self.w.call("payments_find_orders", {"customer_email": email})
+        r = await self._call("payments_find_orders", {"customer_email": email})
         if isinstance(r, dict):
             r = pick(r, "orders", "results", default=[])
         return list(r or [])
@@ -147,24 +224,21 @@ class Services:
         args = {"order_id": order_id, "amount_cents": amount_cents, "reason": reason}
         if line_id:
             args["line_id"] = line_id
-        return await self.w.call("payments_refund", args, idempotency_key=key)
+        return await self._call("payments_refund", args, key)
 
     async def credit(self, order_id: str, email: str, amount_cents: int, reason: str, key: str) -> Any:
-        return await self.w.call("payments_credit", {"order_id": order_id, "customer_email": email,
-                                                     "amount_cents": amount_cents, "reason": reason},
-                                 idempotency_key=key)
+        return await self._call("payments_credit", {"order_id": order_id, "customer_email": email,
+                                                    "amount_cents": amount_cents, "reason": reason}, key)
 
     async def exchange(self, order_id: str, line_id: str, key: str) -> Any:
-        return await self.w.call("payments_exchange", {"order_id": order_id, "line_id": line_id},
-                                 idempotency_key=key)
+        return await self._call("payments_exchange", {"order_id": order_id, "line_id": line_id}, key)
 
     async def replacement(self, order_id: str, line_id: str, key: str) -> bool:
         """True if a replacement was sent, False if out of stock."""
         try:
-            r = await self.w.call("payments_replacement", {"order_id": order_id, "line_id": line_id},
-                                  idempotency_key=key)
+            r = await self._call("payments_replacement", {"order_id": order_id, "line_id": line_id}, key)
         except Exception as e:  # noqa: BLE001
-            if "out of stock" in str(e).lower():
+            if "out of stock" in str(e).lower() or "out_of_stock" in str(e).lower():
                 return False
             raise
         if isinstance(r, dict):
@@ -173,11 +247,11 @@ class Services:
         return True
 
     async def label(self, order_id: str, free: bool, key: str) -> Any:
-        return await self.w.call("payments_label", {"order_id": order_id, "free": free}, idempotency_key=key)
+        return await self._call("payments_label", {"order_id": order_id, "free": free}, key)
 
     # team chat
     async def request_approval(self, amount_cents: int, summary: str, ticket_id: str, key: str) -> str:
-        r = await self.w.call("teamchat_request_approval", {
+        r = await self._call("teamchat_request_approval", {
             "channel": APPROVAL_CHANNEL, "amount_cents": amount_cents, "summary": summary, "ticket_id": ticket_id,
-        }, idempotency_key=key)
+        }, key)
         return str(pick(r, "approval_id", "id") if isinstance(r, dict) else r)

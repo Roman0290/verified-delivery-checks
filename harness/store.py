@@ -61,6 +61,11 @@ CREATE TABLE IF NOT EXISTS deliveries (
     received_at   TEXT NOT NULL,
     answered_at   TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS webhook_responses (
+    webhook_id    TEXT PRIMARY KEY,       -- Sim Hours message id (HTTPS webhook-id or relay message)
+    response_json TEXT NOT NULL,          -- the first successful answer; a repeat gets it back
+    created_at    TEXT NOT NULL
+);
 """
 
 
@@ -134,9 +139,10 @@ class Store:
         self._exec("UPDATE products SET live_version = ? WHERE product_id = ?", version, product_id)
 
     def next_version(self, product_id: str) -> str:
+        """Release versions as the contract shows them: 1.0.0 first, then 1.1.0, 1.2.0 per change."""
         with self._lock:
             n = self._db.execute("SELECT COUNT(*) FROM versions WHERE product_id = ?", (product_id,)).fetchone()[0]
-        return f"v{n + 1}"
+        return f"1.{n}.0"
 
     def upsert_version(self, product_id: str, version: str, **cols: Any) -> None:
         self._exec("INSERT OR IGNORE INTO versions (product_id, version, state, created_at) VALUES (?,?,'starting',?)",
@@ -165,3 +171,16 @@ class Store:
                  json.dumps(rec["result"]), rec["received_at"], rec["answered_at"]),
             )
             return cur.rowcount == 1
+
+    # ---- repeated Sim Hours messages ----------------------------------------------------
+    def get_webhook_response(self, webhook_id: str) -> dict | None:
+        r = self._one("SELECT response_json FROM webhook_responses WHERE webhook_id = ?", webhook_id)
+        return json.loads(r["response_json"]) if r else None
+
+    def save_webhook_response(self, webhook_id: str, response: dict) -> None:
+        self._exec("INSERT OR IGNORE INTO webhook_responses VALUES (?,?,?)",
+                   webhook_id, json.dumps(response), now_iso())
+
+    def product_for_run(self, run_id: str) -> dict | None:
+        """The product a run built (one product per run)."""
+        return self._one("SELECT * FROM products WHERE run_id = ? ORDER BY created_at DESC LIMIT 1", run_id)

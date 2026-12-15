@@ -41,8 +41,10 @@ PROTOCOL_VERSION = "2025-06-18"
 # Tools that only read. Everything else that is not in CONTROL_TOOLS must carry an idempotency_key.
 READ_TOOLS = frozenset({
     "view",
-    "helpdesk_get_ticket", "helpdesk_customer_returns",
-    "payments_get_order", "payments_find_orders",
+    "helpdesk_get_ticket", "helpdesk_customer_returns", "helpdesk_search",
+    "payments_get_order", "payments_find_orders", "payments_get",
+    "orders_get", "orders_search", "orders_get_subscription",
+    "teamchat_get_approval", "policy_list", "policy_read", "kitchen_get_cutoffs",
 })
 # Run-control tools. Not money-moving and not keyed by the contract.
 CONTROL_TOOLS = frozenset({"ask_person", "mark_build_complete", "report_change_live", "practice_reset"})
@@ -81,12 +83,13 @@ def idem_key(*parts: Any) -> str:
 class WorldClient:
     def __init__(self, mcp_url: str, token: str, *, label: str, call_log: Path | None = None,
                  timeout_s: float = 30.0, retry_budget_s: float = 45.0, max_attempts: int = 6,
-                 http: httpx.AsyncClient | None = None):
+                 http: httpx.AsyncClient | None = None, require_keys: bool = True):
         if not mcp_url or not token:
             raise ValueError("WorldClient needs mcp_url and token")
         self.url = mcp_url
         self.token = token
         self.label = label                    # "factory" or "app": written to the call log
+        self.require_keys = require_keys      # False only for the relay, whose tools are not world services
         self.call_log = call_log              # data/world_calls/<run>.jsonl (git-ignored)
         self.retry_budget_s = retry_budget_s
         self.max_attempts = max_attempts
@@ -108,7 +111,8 @@ class WorldClient:
         args = dict(args or {})
         if idempotency_key:
             args["idempotency_key"] = idempotency_key
-        if tool not in READ_TOOLS and tool not in CONTROL_TOOLS and not args.get("idempotency_key"):
+        if (self.require_keys and tool not in READ_TOOLS and tool not in CONTROL_TOOLS
+                and not args.get("idempotency_key")):
             raise ValueError(f"{tool} changes the world and needs an idempotency_key")
 
         loop = asyncio.get_running_loop()
@@ -162,9 +166,11 @@ class WorldClient:
     async def mark_build_complete(self, order_id: str, release: dict[str, Any]) -> Any:
         return await self.call("mark_build_complete", {"order_id": order_id, "release": release})
 
-    async def report_change_live(self, order_id: str, version: str, commit_sha: str) -> Any:
-        return await self.call("report_change_live", {"order_id": order_id, "version": version,
-                                                      "commit_sha": commit_sha})
+    async def report_change_live(self, order_id: str, version: str, commit_sha: str = "") -> Any:
+        args = {"order_id": order_id, "version": version}
+        if commit_sha:
+            args["commit_sha"] = commit_sha
+        return await self.call("report_change_live", args)
 
     async def practice_reset(self) -> Any:
         return await self.call("practice_reset")

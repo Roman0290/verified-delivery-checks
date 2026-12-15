@@ -123,10 +123,12 @@ def test_change_e3_like_credit_offer_with_bonus():
 def test_change_holiday_window_45_days():
     delivered = date(2026, 11, 15)
     for day, remedy in ((45, Remedy.REFUND), (46, Remedy.OFFER_CREDIT_OR_EXCHANGE)):
-        now = datetime.combine(delivered + timedelta(days=day), datetime.min.time(), tzinfo=timezone.utc)
+        # noon UTC: the same calendar date in UTC and US Eastern
+        now = datetime.combine(delivered + timedelta(days=day), datetime.min.time(), tzinfo=timezone.utc) \
+            + timedelta(hours=12)
         assert run(order(10000, delivered), req(), policy=POLICY_V2, now=now).items[0].remedy is remedy
     # Delivered Nov 14: not holiday, keeps 30 days.
-    now = datetime(2026, 12, 15, tzinfo=timezone.utc)   # day 31
+    now = datetime(2026, 12, 15, 12, tzinfo=timezone.utc)   # day 31 (noon: same date in US Eastern)
     assert run(order(10000, date(2026, 11, 14)), req(), policy=POLICY_V2, now=now).items[0].remedy \
         is Remedy.OFFER_CREDIT_OR_EXCHANGE
 
@@ -215,3 +217,10 @@ def test_change_late_credit_asked_for_gets_bonus_after_label():
     assert d.credit_cents == 16720  # (160 - 8) x 1.10
     d = run(order(16000, date(2026, 10, 20)), req(wants=Wants.CREDIT), policy=POLICY_V1)
     assert d.credit_cents == 15200
+
+
+def test_day_count_uses_us_eastern_calendar_date():
+    # 03:00 UTC on Dec 15 is still Dec 14 in US Eastern: day 30 (inside), not day 31.
+    delivered = date(2026, 11, 14)
+    late_evening_eastern = datetime(2026, 12, 15, 3, 0, tzinfo=timezone.utc)
+    assert run(order(10000, delivered), req(), now=late_evening_eastern).items[0].remedy is Remedy.REFUND

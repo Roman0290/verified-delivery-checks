@@ -14,9 +14,10 @@ import pytest
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
+from harness.signing import sign  # noqa: E402
 from scripts.call import FrontDoorClient  # noqa: E402
 
-SECRET = "test-secret"
+SECRET = "whsec_dGVzdC1zZWNyZXQtMTIzNDU2"
 WORLD = {"mcp_url": "https://world.invalid/mcp", "factory_token": "FACTORY-TOKEN-7f3a", "app_token": "APP-TOKEN-91c2", "expires_at": "x"}
 
 
@@ -31,7 +32,7 @@ def server(tmp_path_factory, fake_world):
     WORLD["mcp_url"] = fake_world["mcp_url"]
     tmp = tmp_path_factory.mktemp("harness")
     port = _port()
-    env = {**os.environ, "SIMHOURS_SECRET": SECRET, "PORT": str(port),
+    env = {**os.environ, "SIMHOURS_SIGNING_SECRET": SECRET, "PORT": str(port), "HARNESS_ALLOW_HTTP_WORLD": "1",
            "HARNESS_DATA_DIR": str(tmp / "data"), "HARNESS_DELIVERIES_DIR": str(tmp / "deliveries"),
            "HARNESS_LEDGER_DIR": str(tmp / "ledger"), "HARNESS_CONVERSATIONS_DIR": str(tmp / "conversations"),
            "HARNESS_APP_MODULE": "apps.stub.app"}
@@ -75,21 +76,35 @@ def _order(order_id, kind="new_product", product_id=None):
     return o
 
 
-def test_unsigned_and_badly_signed_calls_are_refused(server):
+def test_unsigned_badly_signed_and_stale_calls_are_refused(server):
     body = b'{"jsonrpc":"2.0","id":1,"method":"tools/list"}'
-    r = httpx.post(f"{server['base']}/mcp", content=body, headers={"Content-Type": "application/json"})
+    url = f"{server['base']}/mcp"
+    r = httpx.post(url, content=body, headers={"Content-Type": "application/json"})
     assert r.status_code == 401
-    r = httpx.post(f"{server['base']}/mcp", content=body, headers={
-        "Content-Type": "application/json", "Authorization": f"Bearer {SECRET}",
-        "X-SimHours-Signature": f"t={int(time.time())},v1=deadbeef"})
-    assert r.status_code == 401
+    bad = {**sign(SECRET, "m1", body), "webhook-signature": "v1,AAAA"}
+    assert httpx.post(url, content=body, headers={"Content-Type": "application/json", **bad}).status_code == 401
+    stale = sign(SECRET, "m2", body, t=int(time.time()) - 301)
+    assert httpx.post(url, content=body, headers={"Content-Type": "application/json", **stale}).status_code == 401
 
 
 def test_describe(client):
     assert set(client.list_tools()) >= {"describe", "submit_order", "order_status", "deliver"}
     d = client.call("describe")
     assert d["contract_version"] == "1"
-    assert {"name", "version", "repo_url", "harnesses", "models"} <= d.keys()
+    assert {"name", "version", "harnesses", "models"} <= d.keys()
+
+
+def test_same_webhook_id_retry_gets_the_first_result(client):
+    # A Sim Hours retry: same webhook-id and body, new timestamp and signature. Not refused,
+    # not run twice: the first answer comes back (here even though the order has moved on).
+    order = _order("ord-retry")
+    first = client.call("submit_order", order, webhook_id="msg_retry_1", rpc_id=9001)
+    time.sleep(1.1)   # a new timestamp, so a new signature
+    again = client.call("submit_order", order, webhook_id="msg_retry_1", rpc_id=9001)
+    assert again == first and first["message"] == "new_product order accepted"
+    # The same order under a new webhook-id is still one order (idempotent on order_id).
+    assert client.call("submit_order", order)["message"] == "order already received"
+    _wait_state(client, "ord-retry")
 
 
 def test_full_path_with_idempotency_and_blue_green(client, server, fake_world):
@@ -99,16 +114,25 @@ def test_full_path_with_idempotency_and_blue_green(client, server, fake_world):
     assert a["accepted"] and a["product_id"] == b["product_id"]
     pid = a["product_id"]
     st = _wait_state(client, "ord-1")
-    assert st["state"] == "live" and st["release"]["version"] == "v1"
+    assert st["state"] == "live" and st["release"] == "1.0.0"
     builds = fake_world["state"]()["builds"]
-    assert [b["order_id"] for b in builds] == ["ord-1"]  # marked complete once, despite two submits
-    assert builds[0]["release"]["version"] == "v1"
+    builds = [b for b in builds if b["order_id"] == "ord-1"]
+    assert len(builds) == 1  # marked complete once, despite two submits
+    assert builds[0]["release"]["version"] == "1.0.0"
+    assert builds[0]["release"]["product_id"] == pid
+    assert "webhook_url" not in builds[0]["release"] and "endpoints" not in builds[0]["release"]
+
+    # discovery asked every person, each question logged with its answer
+    convo = [json.loads(x) for x in (server["tmp"] / "conversations" / f"{pid}.jsonl").read_text().splitlines()]
+    mine = [c for c in convo if c["order_id"] == "ord-1"]
+    assert {c["persona_id"] for c in mine} == {"rosa", "tomas", "ivy", "sam"}
+    assert all(c["answer"] and not c["error"] and len(c["question"]) <= 500 for c in mine)
 
     # deliver, then the same request_id again -> identical answer
     req = {"product_id": pid, "request_id": "req-1", "kind": "ticket.created",
            "virtual_now": "2026-12-14T09:01:00Z", "payload": {"ticket_id": "T1"}}
     first = client.call("deliver", req)
-    assert first["served_by_version"] == "v1" and first["status"] in ("handled", "deferred", "rejected")
+    assert first["served_by_version"] == "1.0.0" and first["status"] in ("handled", "deferred", "rejected")
     assert client.call("deliver", req) == first
 
     # concurrent duplicates of a new request_id -> one stored answer
@@ -121,19 +145,20 @@ def test_full_path_with_idempotency_and_blue_green(client, server, fake_world):
     # change order -> v2 beside v1, switch; new requests go to v2, old answers unchanged
     client.call("submit_order", _order("ord-2", kind="change", product_id=pid))
     st = _wait_state(client, "ord-2")
-    assert st["release"]["version"] == "v2"
-    assert [(c["order_id"], c["version"]) for c in fake_world["state"]()["changes"]] == [("ord-2", "v2")]
-    assert client.call("deliver", {**req, "request_id": "req-3"})["served_by_version"] == "v2"
+    assert st["release"] == "1.1.0"
+    assert [(c["order_id"], c["version"]) for c in fake_world["state"]()["changes"]] == [("ord-2", "1.1.0")]
+    assert client.call("deliver", {**req, "request_id": "req-3"})["served_by_version"] == "1.1.0"
     assert client.call("deliver", req) == first
 
     # committed records exist and carry no secrets
     lines = (server["tmp"] / "deliveries" / "run-1.jsonl").read_text().splitlines()
     recs = [json.loads(x) for x in lines]
     assert [r["request_id"] for r in recs] == ["req-1", "req-2", "req-3"]
-    assert [r["served_by_version"] for r in recs] == ["v1", "v1", "v2"]
+    assert [r["served_by_version"] for r in recs] == ["1.0.0", "1.0.0", "1.1.0"]
     ledger = (server["tmp"] / "ledger" / f"{pid}.jsonl").read_text()
     assert '"stage": "deploy"' in ledger
-    for text in ("\n".join(lines), ledger):
+    convo_text = (server["tmp"] / "conversations" / f"{pid}.jsonl").read_text()
+    for text in ("\n".join(lines), ledger, convo_text):
         assert WORLD["factory_token"] not in text and WORLD["app_token"] not in text
 
 

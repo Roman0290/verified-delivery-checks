@@ -3,6 +3,9 @@
 SCAFFOLD: build and test are placeholders that only move the state and write ledger
 entries. Discovery reads the world's view but asks no questions yet. Deploy, the blue-green
 switch, mark_build_complete and report_change_live are real.
+
+During Check contract the world's mcp_url is synthetic: then no world call is made and the
+stub app is deployed, so every contract tool still answers.
 """
 
 from __future__ import annotations
@@ -11,12 +14,14 @@ import asyncio
 import contextlib
 import json
 import logging
+import re
 import subprocess
 import time
 from typing import Any
 
 from .config import ROOT, Settings
 from .deploy import Deployer
+from .discovery import ask_about_change, run_discovery
 from .records import log_stage
 from .store import Store, now_iso
 from .traffic import TrafficChannel
@@ -26,8 +31,10 @@ log = logging.getLogger("harness.orders")
 
 
 class OrderPipeline:
-    def __init__(self, settings: Settings, store: Store, deployer: Deployer, traffic: TrafficChannel):
+    def __init__(self, settings: Settings, store: Store, deployer: Deployer, traffic: TrafficChannel,
+                 transport: str = "https"):
         self.settings = settings
+        self.transport = transport
         self.store = store
         self.deployer = deployer
         self.traffic = traffic
@@ -40,7 +47,7 @@ class OrderPipeline:
 
     async def _run(self, order_id: str) -> None:
         order = self.store.get_order(order_id)
-        world = self._factory_client(order)
+        world = self._factory_client(order) if self._world_is_real(order) else None
         try:
             if order["kind"] == "new_product":
                 await self._new_product(order, world)
@@ -50,7 +57,24 @@ class OrderPipeline:
             log.exception("order %s failed", order_id)
             self.store.update_order(order_id, state="failed", note=f"{type(e).__name__}: {e}"[:500])
         finally:
-            await world.aclose()
+            if world is not None:
+                await world.aclose()
+
+    def _world_is_real(self, order: dict) -> bool:
+        url = json.loads(order.get("world_json") or "{}").get("mcp_url", "")
+        return url.startswith("https://") or (self.settings.allow_http_world and url.startswith("http://"))
+
+    def _app_module(self, world: WorldClient | None) -> str:
+        return self.settings.default_app_module if world is not None else self.settings.stub_app_module
+
+    def _release(self, product_id: str, version: str, commit: str, notes: str) -> dict:
+        """mark_build_complete's release. Over the relay, webhook_url and endpoints are left out."""
+        release = {"product_id": product_id, "version": version, "notes": notes}
+        if self.settings.repo_url:
+            release["repo_url"] = self.settings.repo_url
+        if re.fullmatch(r"[0-9a-f]{7,64}", commit or ""):
+            release["commit_sha"] = commit
+        return release
 
     def _factory_client(self, order: dict) -> WorldClient:
         w = json.loads(order.get("world_json") or "{}")
@@ -100,38 +124,47 @@ class OrderPipeline:
             schedule.append({"from": None if i == 0 else o["virtual_now"], "policy": f"v{i + 1}"})
         return schedule
 
-    async def _new_product(self, order: dict, world: WorldClient) -> None:
+    async def _new_product(self, order: dict, world: WorldClient | None) -> None:
         product_id = order["product_id"]
         async with self.stage(order, "discover", "discovering") as rec:
-            view = await world.view()
-            _save_json(self.settings.data_dir / "views" / f"{order['order_id']}.json", view)
-            rec["note"] = "read view; no questions asked yet"  # TODO: ask_person -> mold
+            if world is None:
+                rec["note"] = "synthetic world: no discovery"
+            else:
+                view = await world.view()
+                _save_json(self.settings.data_dir / "views" / f"{order['order_id']}.json", view)
+                found = await run_discovery(world, view, order=order,
+                                            conversations_dir=self.settings.conversations_dir,
+                                            data_dir=self.settings.data_dir)
+                rec["note"] = (f"read view; asked {found['asked']}, answered {found['answered']}, "
+                               f"no person for {found['skipped']}")
         async with self.stage(order, "build", "building") as rec:
             rec["note"] = f"placeholder: using {self.settings.default_app_module}"  # TODO: coding agent
         async with self.stage(order, "evaluate", "testing") as rec:
             rec["note"] = "placeholder: no holdout checks yet"  # TODO: examiner + gate
         async with self.stage(order, "deploy", "deploying") as rec:
             version = self.store.next_version(product_id)
-            rv = await self.deployer.start(product_id, version, self.settings.default_app_module,
+            rv = await self.deployer.start(product_id, version, self._app_module(world),
                                            env=self._app_env(order))
             self.store.upsert_version(product_id, version, url=rv.url, pid=rv.process.pid, state="healthy")
             self.traffic.switch_live(product_id, version)
             rec["note"] = f"{version} healthy at {rv.url} and live"
 
         commit = _git_head()
-        release = {"product_id": product_id, "version": version, "repo_url": self.settings.repo_url,
-                   "commit_sha": commit, "notes": "scaffold release: stub app, harness commit"}
+        release = self._release(product_id, version, commit, f"{self._app_module(world)} at harness commit")
         async with self.stage(order, "release", "deploying") as rec:
-            await world.mark_build_complete(order["order_id"], release)
+            if world is not None:
+                await world.mark_build_complete(order["order_id"], release)
             rec["commit_sha"] = commit
-            rec["note"] = f"mark_build_complete {version}"
+            rec["note"] = f"mark_build_complete {version}" if world else f"synthetic world: {version} not reported"
         self.store.update_order(order["order_id"], state="live", stage="released",
                                 note=f"{version} live; build marked complete", release=release)
 
-    async def _change(self, order: dict, world: WorldClient) -> None:
+    async def _change(self, order: dict, world: WorldClient | None) -> None:
         product_id = order["product_id"]
         async with self.stage(order, "analyse_change", "discovering") as rec:
-            rec["note"] = "placeholder: change not analysed yet"  # TODO: change -> new mold version
+            # Hand-written for Halden Trail: the change is policy v2 (policy.py), from this order's
+            # virtual time. The question to the policy owner is asked after the switch, not before.
+            rec["note"] = "change = policy v2 (hand-written)"
         async with self.stage(order, "build", "building") as rec:
             rec["note"] = "placeholder"
         async with self.stage(order, "evaluate", "testing") as rec:
@@ -139,7 +172,7 @@ class OrderPipeline:
         async with self.stage(order, "deploy", "deploying") as rec:
             version = self.store.next_version(product_id)
             # Blue-green: start the new version beside the old one, health-check, then switch.
-            rv = await self.deployer.start(product_id, version, self.settings.default_app_module,
+            rv = await self.deployer.start(product_id, version, self._app_module(world),
                                            env=self._app_env(order))
             self.store.upsert_version(product_id, version, url=rv.url, pid=rv.process.pid, state="healthy")
             old = self.traffic.switch_live(product_id, version)
@@ -147,14 +180,24 @@ class OrderPipeline:
         if old and old != version:
             asyncio.create_task(self.traffic.drain_and_stop(product_id, old))
         commit = _git_head()
-        release = {"product_id": product_id, "version": version, "repo_url": self.settings.repo_url,
-                   "commit_sha": commit}
+        release = self._release(product_id, version, commit, f"change {order['order_id']}")
         async with self.stage(order, "report_live", "deploying") as rec:
-            await world.report_change_live(order["order_id"], version, commit)
+            if world is not None:
+                await world.report_change_live(order["order_id"], version, release.get("commit_sha", ""))
             rec["commit_sha"] = commit
-            rec["note"] = f"report_change_live {version}"
+            rec["note"] = f"report_change_live {version}" if world else f"synthetic world: {version} not reported"
         self.store.update_order(order["order_id"], state="live", stage="released",
                                 note=f"{version} live; change reported", release=release)
+        if world is not None:
+            async with self.stage(order, "change_question", "live") as rec:
+                try:
+                    view = await asyncio.wait_for(world.view(), timeout=20)
+                    answer = await asyncio.wait_for(ask_about_change(
+                        world, view, order=order, conversations_dir=self.settings.conversations_dir), timeout=60)
+                except Exception as e:  # noqa: BLE001 - a follow-up question never fails a live change
+                    answer = None
+                    log.warning("change question skipped: %s", e)
+                rec["note"] = "asked the policy owner about the change" if answer else "no change question asked"
 
 
 def _git_head() -> str:

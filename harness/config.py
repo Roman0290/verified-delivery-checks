@@ -9,17 +9,37 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 
 
+def load_dotenv(path: Path = ROOT / ".env") -> None:
+    """Read KEY=VALUE lines from .env into the environment. Real environment variables win."""
+    if os.environ.get("HARNESS_NO_DOTENV") == "1" or not path.is_file():
+        return
+    for line in path.read_text().splitlines():
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        k, _, v = line.partition("=")
+        os.environ.setdefault(k.strip(), v.strip().strip("'\""))
+
+
+load_dotenv()
+
+
 def _list(name: str, default: str) -> list[str]:
     return [x.strip() for x in os.environ.get(name, default).split(",") if x.strip()]
 
 
 @dataclass(frozen=True)
 class Settings:
-    # The registration secret Sim Hours shows once. Used for the Bearer check and the HMAC.
-    secret: str = field(default_factory=lambda: os.environ.get("SIMHOURS_SECRET", ""))
-    # Local development only: accept calls without Bearer/HMAC.
+    # HTTPS transport: the whsec_... secret Sim Hours shows once at registration (Standard Webhooks).
+    secret: str = field(default_factory=lambda: os.environ.get("SIMHOURS_SIGNING_SECRET")
+                        or os.environ.get("SIMHOURS_SECRET", ""))
+    # Relay transport: the swrelay.v1... key shown once at registration, and the relay address.
+    relay_key: str = field(default_factory=lambda: os.environ.get("SIMHOURS_RELAY_KEY", ""))
+    relay_url: str = field(default_factory=lambda: os.environ.get(
+        "SIMHOURS_RELAY_URL", "https://simhours.10academy.org/api/mcp/relay"))
+    # Local development only: accept HTTPS calls without a signature.
     allow_unsigned: bool = field(default_factory=lambda: os.environ.get("ALLOW_UNSIGNED") == "1")
-    # A signature older or newer than this many seconds is refused (replay guard).
+    # A webhook-timestamp further than this many seconds from now is refused (contract: 5 minutes).
     signature_tolerance_s: int = field(default_factory=lambda: int(os.environ.get("SIGNATURE_TOLERANCE_S", "300")))
 
     port: int = field(default_factory=lambda: int(os.environ.get("PORT", "8000")))
@@ -29,7 +49,7 @@ class Settings:
     conversations_dir: Path = field(default_factory=lambda: Path(os.environ.get("HARNESS_CONVERSATIONS_DIR", ROOT / "conversations")))
 
     # How long deliver waits on the app before giving up on this attempt. Keep it under the
-    # scenario deadline (60 s default, 120 s for Halden Trail) so we answer before Sim Hours retries.
+    # scenario deadline (60 s default; scenarios may set up to 300 s) so we answer before Sim Hours retries.
     deliver_timeout_s: float = field(default_factory=lambda: float(os.environ.get("DELIVER_TIMEOUT_S", "50")))
 
     # What describe reports.
@@ -38,6 +58,12 @@ class Settings:
     repo_url: str = field(default_factory=lambda: os.environ.get("HARNESS_REPO_URL", ""))
     harnesses: list[str] = field(default_factory=lambda: _list("HARNESS_CODING_HARNESSES", "none"))
     models: list[str] = field(default_factory=lambda: _list("HARNESS_MODELS", "none"))
+
+    # World calls are made only to https:// world addresses: during Check contract the mcp_url
+    # is synthetic. Tests point at a local http:// fake world and set this to 1.
+    allow_http_world: bool = field(default_factory=lambda: os.environ.get("HARNESS_ALLOW_HTTP_WORLD") == "1")
+    # App used when the world is synthetic (no live services to act on): answers without acting.
+    stub_app_module: str = field(default_factory=lambda: os.environ.get("HARNESS_STUB_APP_MODULE", "apps.stub.app"))
 
     # Which app module a new product version runs (until the stage loop builds apps).
     # apps.refund_desk.app is the hand-written Halden Trail desk; apps.stub.app takes no action.
