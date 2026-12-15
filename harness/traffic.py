@@ -50,7 +50,8 @@ class TrafficChannel:
         if task is None:
             task = asyncio.create_task(self._serve(product_id, request_id, kind, virtual_now, payload))
             self._inflight[request_id] = task
-            task.add_done_callback(lambda _t: self._inflight.pop(request_id, None))
+            # pop, and read any exception so a failure no caller waited for is not logged as lost
+            task.add_done_callback(lambda t: (self._inflight.pop(request_id, None), t.cancelled() or t.exception()))
         try:
             # shield: if this caller times out, the attempt keeps running and a retry joins it.
             return await asyncio.wait_for(asyncio.shield(task), timeout=self.timeout_s)
