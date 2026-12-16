@@ -86,6 +86,24 @@ class RefundDesk:
             return self.refund_settled(payload)
         return {"status": "rejected", "summary": f"refund desk does not handle {kind}"}
 
+    # ---- what a ticket's deliveries are told -------------------------------------------------
+    def sent_reply(self, kind: str, payload: dict) -> dict | None:
+        """The answer already sent for this ticket by any version, or None (also for non-tickets)."""
+        if kind != "ticket.created":
+            return None
+        return self.state.get_ticket_reply(_ticket_key(payload))
+
+    def reply_once(self, kind: str, payload: dict, answer: dict) -> dict:
+        """The answer to send now: the ticket's first answer if one was sent, else this one, recorded.
+
+        Consistency: attempt 1 lost 6 of 7 re-delivered tickets because the first delivery and the
+        "again-" one were told different things. A first answer of "deferred" (the world was slow,
+        the work went on in the background) is repeated as-is: a re-delivery must not turn it into
+        "handled". Errors are never recorded: a delivery that failed was told nothing."""
+        if kind != "ticket.created":
+            return answer
+        return self.state.first_ticket_reply(_ticket_key(payload), answer)
+
     # ---- ticket.created ---------------------------------------------------------------------
     async def ticket_created(self, payload: dict, now: datetime) -> dict[str, str]:
         """Consistency: Sim Hours re-delivers a ticket under a new request id, hours of virtual
@@ -93,9 +111,7 @@ class RefundDesk:
         slow or failing world at re-delivery cannot change it. A repeat that arrives while the
         first is still being worked on, in this version or in another one during a switch, waits
         for it (a claim in the shared state). A failed attempt stores nothing and frees the claim."""
-        ticket = payload.get("ticket") or {}
-        ticket_id = str(pick(ticket, "ticket_id", "id", default=None) or pick(payload, "ticket_id", "id"))
-        tkey = f"{ticket_id}|{payload.get('order_id') or ''}"
+        tkey = _ticket_key(payload)
         lock = self._ticket_locks.setdefault(tkey, asyncio.Lock())
         async with lock:   # in this process: no polling between our own tasks
             while True:    # across versions: the claim in the shared state
@@ -276,7 +292,8 @@ class RefundDesk:
                      "key": idem_key("reply", ticket_id, key, "final")})
         acts.append({"op": "status", "ticket_id": ticket_id, "status": d.ticket_status.value,
                      "key": idem_key("status", ticket_id, key, "final")})
-        return {"ticket_id": ticket_id, "order_id": order_id, "summary": _summary(d), "actions": acts}
+        return {"ticket_id": ticket_id, "order_id": order_id, "summary": _summary(d), "actions": acts,
+                "policy": d.policy_version, "approval_cents": d.approval_amount_cents}
 
     async def _run(self, plan: dict) -> None:
         for a in plan["actions"]:
@@ -329,12 +346,20 @@ class RefundDesk:
                 await self._run(plan)   # idempotent: keys were fixed when approval was asked
                 result = {"status": "handled", "summary": f"approved: {plan['summary']}"}
             else:
-                # DEFAULT: a rejected refund goes to a person; no money moves.
+                # No money moves. What else happens is the ticket's policy's on_rejected_approval.
                 t = plan["ticket_id"]
+                policy = POLICIES.get(plan.get("policy", ""), POLICIES["v1"])
                 await self.s.note(t, f"Approval {approval_id} rejected; no refund made.",
                                   idem_key("note", t, approval_id, "rejected"))
-                await self.s.set_status(t, "with_person", idem_key("status", t, approval_id, "rejected"))
-                result = {"status": "handled", "summary": f"approval {approval_id} rejected; handed to a person"}
+                if policy.on_rejected_approval == "person":
+                    await self.s.set_status(t, "with_person", idem_key("status", t, approval_id, "rejected"))
+                    result = {"status": "handled", "summary": f"approval {approval_id} rejected; handed to a person"}
+                else:
+                    await self.s.reply(t, replies.approval_rejected(plan.get("approval_cents", 0)),
+                                       idem_key("reply", t, approval_id, "rejected"))
+                    await self.s.set_status(t, "solved", idem_key("status", t, approval_id, "rejected"))
+                    result = {"status": "handled",
+                              "summary": f"approval {approval_id} rejected; refund declined, customer told (R10)"}
         self.state.claim_event(event_id)
         self.state.set_event_result(event_id, result)
         return result
@@ -352,6 +377,13 @@ class RefundDesk:
         self.state.claim_event(event_id)
         self.state.set_event_result(event_id, result)
         return result
+
+
+def _ticket_key(payload: dict) -> str:
+    """A ticket's identity across deliveries: request ids differ ("again-TK-101"), this does not."""
+    ticket = payload.get("ticket") or {}
+    ticket_id = str(pick(ticket, "ticket_id", "id", default=None) or pick(payload, "ticket_id", "id"))
+    return f"{ticket_id}|{payload.get('order_id') or ''}"
 
 
 def _decision_key(order_id: str, r: ReturnRequest) -> str:

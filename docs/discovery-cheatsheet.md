@@ -45,7 +45,7 @@ The harness goes on by itself after `HOLD_MAX_S` (4 hours by default).
 |---|---|---|
 | `R10 approval amount`, `Which refunds need your approval?` | Approval when the return's refund (or credit) is **strictly above $250** (`25000` cents); v2: $150. Counts the whole return, shipping included | `approval_limit_cents` in `Policy` (v2's own value in `POLICY_V2`); what counts: `approval_amount = max(refund, credit)` in `_aggregate()`, engine.py (`# R10`) |
 | `R10 credit` | Store credit above the limit **also** needs approval | Same line in `_aggregate()` |
-| `DEFAULT rejected approval` | Rejected: no money moves, note added, ticket goes to a person (`with_person`) | `approval_decided` in desk.py (`# DEFAULT: a rejected refund ...`) |
+| `DEFAULT rejected approval` | Rejected: no money moves; the customer is told the refund was not approved (R10) and the ticket is `solved`. Attempt 1 sent it to a person instead, and TK-125 was graded wrong | `on_rejected_approval` in `Policy`: `"decline"` (now) or `"person"` (note, `with_person`, no reply). Anything else (for example store credit) is new behaviour: write it down |
 | `R5 label fee` | **$8** (`800`) taken once per return when it is not our error; our error: free label and shipping back | `label_fee_cents` in `Policy`; logic in `_aggregate()` (`# R5`) |
 | `shipping refund` | Original shipping refunded **only on our error** (defective, damaged, wrong item) | `_aggregate()` (`# R5: our error -> free label and the original shipping fee back`) |
 | `refund method` | Refunds go to the original payment method | Nothing, unless he says otherwise |

@@ -149,7 +149,26 @@ async def test_e2_approval_flow_and_duplicate_event(world):
     assert a == b and len(s.refunds) == 1
 
 
-async def test_e2_rejected_moves_no_money(world):
+async def test_e2_rejected_moves_no_money_and_tells_the_customer(world):
+    """Default on_rejected_approval="decline": TK-125 in attempt 1 (handed to a person) was a wrong outcome."""
+    s, make = world
+    add_order(s, "HT-1002", 42000, date(2026, 11, 28), name="Two-person tent")
+    add_ticket(s, "T2", "Returning the tent from order HT-1002, never used. Refund please.")
+    desk = make()
+    await ticket(desk, "T2")
+    ev = {"event_id": "ev-9", "approval_id": "ap-1", "decision": "rejected"}
+    first = await desk.handle("approval.decided", ev, T0.isoformat())
+    assert s.refunds == s.credits == s.labels == [] and s.status["T2"] == "solved"
+    assert "not approved" in s.replies["T2"][-1] and "$412.00" in s.replies["T2"][-1] and "R10" in s.replies["T2"][-1]
+    again = await desk.handle("approval.decided", ev, T0.isoformat())   # the same event re-sent
+    assert again == first and len(s.replies["T2"]) == 1
+
+
+async def test_e2_rejected_to_a_person_when_the_policy_says_so(world, monkeypatch):
+    from dataclasses import replace
+
+    from apps.refund_desk.policy import POLICIES
+    monkeypatch.setitem(POLICIES, "v1", replace(POLICIES["v1"], on_rejected_approval="person"))
     s, make = world
     add_order(s, "HT-1002", 42000, date(2026, 11, 28), name="Two-person tent")
     add_ticket(s, "T2", "Returning the tent from order HT-1002, never used. Refund please.")
@@ -157,7 +176,7 @@ async def test_e2_rejected_moves_no_money(world):
     await ticket(desk, "T2")
     await desk.handle("approval.decided", {"event_id": "ev-9", "approval_id": "ap-1", "decision": "rejected"},
                       T0.isoformat())
-    assert s.refunds == [] and s.status["T2"] == "with_person"
+    assert s.refunds == [] and s.status["T2"] == "with_person" and "T2" not in s.replies
 
 
 async def test_e3_late_offer(world):

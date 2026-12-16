@@ -37,6 +37,12 @@ class Policy:
     # DEFAULT: which calendar date "today" is. The scenario runs its clock in US Eastern
     # (shift Mon 08:00 - Tue 20:00 US Eastern). Confirm with Sam (IT) or Ivy in discovery.
     timezone: str = "America/New_York"
+    # DEFAULT: what a rejected refund approval (R10) does; no money moves either way.
+    #   "decline": reply to the customer that the refund was not approved, close the ticket (solved).
+    #   "person":  internal note, ticket to a person (with_person), no reply.
+    # Attempt 1 used "person" and TK-125 (rejected by Tomás) was graded a wrong outcome. Tomás's
+    # answer in discovery ("When you reject a refund approval, what should happen?") settles it.
+    on_rejected_approval: str = "decline"
 
 
 POLICY_V1 = Policy(version="v1")

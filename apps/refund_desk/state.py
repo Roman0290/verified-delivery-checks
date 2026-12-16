@@ -35,6 +35,11 @@ CREATE TABLE IF NOT EXISTS ticket_answers (
     result_json   TEXT NOT NULL,      -- the first answer given for this ticket
     created_at    TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS ticket_replies (
+    ticket_key    TEXT PRIMARY KEY,   -- ticket id + the order id the event carried
+    result_json   TEXT NOT NULL,      -- the first answer SENT for this ticket, "deferred" included
+    created_at    TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS ticket_claims (
     ticket_key    TEXT PRIMARY KEY,   -- a ticket being worked on right now, by any version
     owner         TEXT NOT NULL,      -- which desk (process) holds it
@@ -84,6 +89,20 @@ class DeskState:
     def save_ticket_answer(self, key: str, result: dict) -> None:
         with self.lock:
             self.db.execute("INSERT OR IGNORE INTO ticket_answers VALUES (?,?,?)", (key, json.dumps(result), _now()))
+
+    # ticket replies: what the caller was first told about a ticket. ticket_answers is the work's
+    # own result (it marks the work done); this is the answer every later delivery repeats, which
+    # differs when the first was answered "deferred" while the work went on.
+    def get_ticket_reply(self, key: str) -> dict | None:
+        r = self._one("SELECT result_json FROM ticket_replies WHERE ticket_key = ?", key)
+        return json.loads(r["result_json"]) if r else None
+
+    def first_ticket_reply(self, key: str, answer: dict) -> dict:
+        """Record answer as the ticket's reply unless one is already recorded; return the recorded one."""
+        with self.lock:
+            self.db.execute("INSERT OR IGNORE INTO ticket_replies VALUES (?,?,?)", (key, json.dumps(answer), _now()))
+            r = self.db.execute("SELECT result_json FROM ticket_replies WHERE ticket_key = ?", (key,)).fetchone()
+        return json.loads(r["result_json"])
 
     # ticket claims: one version at a time works on a ticket (versions are separate processes)
     def claim_ticket(self, key: str, owner: str, stale_after_s: float) -> bool:

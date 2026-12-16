@@ -392,3 +392,28 @@ async def test_a_message_we_do_not_understand_moves_no_money(real):
     assert not (w.made("payments_refund") or w.made("payments_credit") or w.made("payments_replacement")
                 or w.made("payments_label"))
     assert w.made("helpdesk_set_status")[-1]["status"] == "with_person"
+
+
+RUN1["TK-125"] = ("Returning the paddle board from HO-125, never used.", "2026-12-15T10:30:00-05:00",
+                  "cust-125", "xan.baker@example.com",
+                  {"id": "HO-125", "customer": "cust-125", "email": "xan.baker@example.com", "delivered_on": "2026-12-09",
+                   "gift": False, "dispute_open": False, "lines": {"L1": _line("Paddle board", 76000)}})
+
+
+async def test_tk125_rejected_approval_declines_and_tells_the_customer(real):
+    """Attempt 1: Tomás rejected ap_3 ($752); the desk handed the ticket to a person without a word to
+    the customer, graded a wrong outcome. Now: no money, a reply naming R10, ticket solved."""
+    w, desk = real
+    add_run1(w, "TK-125")
+    r = await deliver(w, desk, "TK-125")
+    assert r["status"] == "deferred" and "$752.00" in r["summary"], r
+    [ask] = w.made("teamchat_request_approval")
+    assert ask["amount"] == 75200
+    approval_id = r["summary"].split()[1]
+    res = await desk.handle("approval.decided", {"event_id": "evt_7", "approval_id": approval_id,
+                                                 "decision": "rejected", "by": "tomas", "amount": 75200},
+                            "2026-12-15T16:06:52Z")
+    assert "declined" in res["summary"], res
+    assert not (w.made("payments_refund") or w.made("payments_credit") or w.made("payments_label"))
+    assert w.made("helpdesk_set_status")[-1]["status"] == "solved"
+    assert "not approved" in w.made("helpdesk_reply")[-1]["text"]

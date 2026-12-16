@@ -28,6 +28,7 @@ import time
 from datetime import datetime
 from typing import Any
 
+from . import deadline
 from .config import Settings, settings as default_settings
 from .frontdoor import FrontDoor, FrontDoorError
 from .records import append_jsonl
@@ -179,6 +180,7 @@ class RelayLoop:
         # Reply as soon as the work is done: the reply is all Sim Hours waits for. Only work that
         # runs past ACK_AFTER_S is acked first, so it is not re-offered after 30 s.
         dedupe_id = "relay:" + str(_pick(item, "webhook_id", "webhook-id") or message_id)
+        deadline.set_from_item(item)   # copied into the work task: the app answers before it
         work = asyncio.create_task(self._work(kind, item, message_id, dedupe_id))
         done, _ = await asyncio.wait({work}, timeout=None if kind in ("health", "probe") else ACK_AFTER_S)
         if not done:

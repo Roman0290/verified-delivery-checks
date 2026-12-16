@@ -17,6 +17,7 @@ from typing import Any
 
 import httpx
 
+from . import deadline
 from .deploy import Deployer
 from .records import log_delivery
 from .store import Store, now_iso
@@ -55,7 +56,7 @@ class TrafficChannel:
             task.add_done_callback(lambda t: (self._inflight.pop(request_id, None), t.cancelled() or t.exception()))
         try:
             # shield: if this caller times out, the attempt keeps running and a retry joins it.
-            return await asyncio.wait_for(asyncio.shield(task), timeout=self.timeout_s)
+            return await asyncio.wait_for(asyncio.shield(task), timeout=deadline.traffic_wait(self.timeout_s))
         except asyncio.TimeoutError:
             raise DeliveryError(f"request {request_id} still running after {self.timeout_s}s") from None
 
@@ -76,10 +77,12 @@ class TrafficChannel:
         key = (product_id, version)
         self._inflight_by_version[key] += 1
         try:
-            app_answer = await self._call_app(rv.url, {
-                "product_id": product_id, "request_id": request_id, "kind": kind,
-                "virtual_now": virtual_now, "payload": payload,
-            })
+            body = {"product_id": product_id, "request_id": request_id, "kind": kind,
+                    "virtual_now": virtual_now, "payload": payload}
+            within = deadline.app_answer_within()
+            if within is not None:
+                body["answer_within_s"] = round(within, 2)
+            app_answer = await self._call_app(rv.url, body)
         finally:
             self._inflight_by_version[key] -= 1
 
@@ -136,13 +139,28 @@ class TrafficChannel:
         return old
 
     async def drain_and_stop(self, product_id: str, version: str, max_wait_s: float = 300.0) -> None:
-        """Stop an old version once no request it started is still running."""
+        """Stop an old version once no request it started is still running: neither one waiting for
+        its answer here, nor work the app goes on with after answering "deferred" (its /health busy)."""
         loop = asyncio.get_running_loop()
-        deadline = loop.time() + max_wait_s
-        while self._inflight_by_version[(product_id, version)] > 0 and loop.time() < deadline:
+        until = loop.time() + max_wait_s
+        while loop.time() < until:
+            if self._inflight_by_version[(product_id, version)] == 0 and await self._busy(product_id, version) == 0:
+                break
             await asyncio.sleep(0.5)
         self.deployer.stop(product_id, version)
         self.store.upsert_version(product_id, version, state="stopped")
+
+
+    async def _busy(self, product_id: str, version: str) -> int:
+        """The version's background work from its /health; 0 if it does not say or cannot answer."""
+        rv = self.deployer.running.get((product_id, version))
+        if not rv:
+            return 0
+        try:
+            r = await self._client.get(f"{rv.url}/health", timeout=3)
+            return int(r.json().get("busy") or 0)
+        except Exception:  # noqa: BLE001 - an app that cannot answer has nothing to wait for
+            return 0
 
 
 def _loads(s: str) -> dict:

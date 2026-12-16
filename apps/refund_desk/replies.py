@@ -51,6 +51,12 @@ def reply_for(d: Decision, *, after_approval: bool = False) -> str:
     return " ".join(parts) + f" {c}{SIGN}"
 
 
+def approval_rejected(cents: int) -> str:
+    amount = f" of {usd(cents)}" if cents else ""
+    return (f"We are sorry, but your refund{amount} was not approved, so no refund has been made. "
+            f"If you have any questions, reply to this message and our team will help. (policy R10){SIGN}")
+
+
 def approval_pending_note(d: Decision, ticket_id: str) -> str:
     return (f"Awaiting approval in #refund-approvals for {usd(d.approval_amount_cents)} "
             f"(R10, limit policy {d.policy_version}). Rules: {', '.join(d.rules)}. Ticket {ticket_id}.")
