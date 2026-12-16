@@ -18,6 +18,11 @@ The harness goes on by itself after `HOLD_MAX_S` (4 hours by default).
 - **Change a number in the `Policy` class defaults** in [policy.py](../apps/refund_desk/policy.py), not in
   `POLICY_V1`. `POLICY_V2` (the change order) is built from those defaults, not from `POLICY_V1`, so a
   change made only in `POLICY_V1` disappears after the change order.
+- **The change order's numbers are read from its text** ([harness/change_order.py](../harness/change_order.py)),
+  on top of `POLICY_V1`; `POLICY_V2` is only the fallback when nothing in it is recognised. When the
+  change arrives, look at the `analyse_change` note in `ledger/<product>.jsonl` (also
+  `data/changes/<order>.json`): anything after **NOT READ** is a sentence the app does not apply.
+  There is no pause for a change: the new version goes live at once, so act on it only if it matters.
 - **The brief wins over a person.** People may be partly wrong. If an answer contradicts the brief's
   worked examples (tests `test_e1` to `test_e10` in `tests/test_refund_desk.py`), follow the brief.
 - **When unsure, hand the ticket to a person, never pay.** A missed rule costs correctness on some

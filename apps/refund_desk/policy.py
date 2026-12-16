@@ -7,7 +7,7 @@ they can be confirmed with the right person.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, fields, replace
 
 
 @dataclass(frozen=True)
@@ -57,3 +57,16 @@ POLICY_V2 = Policy(
 )
 
 POLICIES = {p.version: p for p in (POLICY_V1, POLICY_V2)}
+
+
+def derive(base: Policy, version: str, overrides: dict) -> Policy:
+    """A change order's policy: base with the numbers the harness read from the order's text
+    (harness/change_order.py). Unknown keys are refused, so a typo cannot pass silently."""
+    known = {f.name for f in fields(Policy)}
+    unknown = set(overrides) - known
+    if unknown:
+        raise ValueError(f"unknown policy fields in change: {sorted(unknown)}")
+    values = dict(overrides)
+    if isinstance(values.get("holiday"), dict):
+        values["holiday"] = HolidayWindow(**values["holiday"])
+    return replace(base, version=version, **values)

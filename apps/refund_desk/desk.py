@@ -32,7 +32,7 @@ from .engine import (
     Condition, CustomerHistory, Decision, Kind, Remedy, ReturnItem, ReturnRequest, decide,
 )
 from .extract import Facts, HeuristicExtractor
-from .policy import POLICIES, Policy
+from .policy import POLICIES, Policy, derive
 from .services import (Services, kit_part_names, line_names, line_sku, order_customer, order_email, parse_order,
                        pick)
 from .state import DeskState
@@ -48,13 +48,25 @@ CLAIM_STALE_S = 300.0
 
 
 class PolicySchedule:
-    """[(from_virtual_time or None, policy)], from the harness: which policy applies when."""
+    """[(from_virtual_time or None, policy)], from the harness: which policy applies when.
+
+    An entry is {"from", "policy"} for a policy in policy.py, or {"from", "policy", "base",
+    "overrides"} for one built from a change order's own numbers (harness/change_order.py). The
+    desk looks policies up here (by), so approvals and re-decisions use the built one. A name with
+    neither falls back to the policy before it, never a crash."""
 
     def __init__(self, entries: list[dict]):
         parsed = []
+        self.by: dict[str, Policy] = dict(POLICIES)
         for e in entries:
             start = _ts(e["from"]) if e.get("from") else None
-            parsed.append((start, POLICIES[e["policy"]]))
+            name = e["policy"]
+            if e.get("overrides"):
+                self.by[name] = derive(self.by[e.get("base", "v1")], name, e["overrides"])
+            elif name not in self.by:
+                log.warning("policy %s unknown and no overrides given: keeping the one before it", name)
+                self.by[name] = replace(parsed[-1][1] if parsed else self.by["v1"], version=name)
+            parsed.append((start, self.by[name]))
         self.entries = sorted(parsed, key=lambda x: (x[0] is not None, x[0] or datetime.min))
 
     def policy_for(self, opened_at: datetime) -> Policy:
@@ -232,7 +244,7 @@ class RefundDesk:
         if sent_all:
             return d, req
         req = replace(req, replacement_available=False)   # R3: out of stock -> refund in full
-        policy = POLICIES[d.policy_version]
+        policy = self.schedule.by[d.policy_version]
         return decide(policy, order, req, history, now), req
 
     # ---- carrying out a decision ----------------------------------------------------------
@@ -348,7 +360,7 @@ class RefundDesk:
             else:
                 # No money moves. What else happens is the ticket's policy's on_rejected_approval.
                 t = plan["ticket_id"]
-                policy = POLICIES.get(plan.get("policy", ""), POLICIES["v1"])
+                policy = self.schedule.by.get(plan.get("policy", ""), self.schedule.by["v1"])
                 await self.s.note(t, f"Approval {approval_id} rejected; no refund made.",
                                   idem_key("note", t, approval_id, "rejected"))
                 if policy.on_rejected_approval == "person":

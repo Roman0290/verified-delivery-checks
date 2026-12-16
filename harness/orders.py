@@ -21,6 +21,7 @@ from typing import Any
 
 from .config import ROOT, Settings
 from .deploy import Deployer
+from .change_order import read_change
 from .discovery import ask_about_change, run_discovery
 from .hold import answers_markdown, clear_go, wait_for_go
 from .records import log_stage
@@ -117,12 +118,22 @@ class OrderPipeline:
         }
 
     def _policy_schedule(self, product_id: str) -> list[dict]:
-        """HALDEN TRAIL, HAND-WRITTEN: the first order runs policy v1 and the n-th change order
-        runs v(n+1), from the change order's virtual time. Tickets opened before a change keep the
-        old policy. Friday's harness must derive this from the mold instead."""
-        schedule = []
+        """HALDEN TRAIL: the first order runs policy v1 and the n-th change order runs v(n+1), from
+        the change order's virtual time. Tickets opened before a change keep the old policy.
+
+        A change's numbers come from its own text (change_order.read_change), on top of the ones
+        before it. Only when nothing in the text is recognised does the hand-written v(n+1) in
+        apps/refund_desk/policy.py apply (attempt 1's behaviour)."""
+        schedule: list[dict] = []
+        overrides: dict = {}
         for i, o in enumerate(self.store.orders_for_product(product_id)):
-            schedule.append({"from": None if i == 0 else o["virtual_now"], "policy": f"v{i + 1}"})
+            entry = {"from": None if i == 0 else o["virtual_now"], "policy": f"v{i + 1}"}
+            if i > 0:
+                found = read_change(o.get("request_text") or "")
+                if found.overrides:
+                    overrides = {**overrides, **found.overrides}
+                    entry.update(base="v1", overrides=overrides)
+            schedule.append(entry)
         return schedule
 
     async def _new_product(self, order: dict, world: WorldClient | None) -> None:
@@ -179,9 +190,19 @@ class OrderPipeline:
     async def _change(self, order: dict, world: WorldClient | None) -> None:
         product_id = order["product_id"]
         async with self.stage(order, "analyse_change", "discovering") as rec:
-            # Hand-written for Halden Trail: the change is policy v2 (policy.py), from this order's
-            # virtual time. The question to the policy owner is asked after the switch, not before.
-            rec["note"] = "change = policy v2 (hand-written)"
+            # The change's numbers are read from its text (_policy_schedule applies them to the new
+            # version). The question to the policy owner is asked after the switch, not before.
+            found = read_change(order.get("request_text") or "")
+            if found.overrides:
+                rec["note"] = "read from the order: " + "; ".join(found.read)
+            else:
+                rec["note"] = "nothing recognised in the order: hand-written policy for this change"
+            if found.unread:
+                rec["note"] += " | NOT READ, check by hand: " + " / ".join(found.unread)
+                log.warning("change %s: sentences not read: %s", order["order_id"], found.unread)
+            _save_json(self.settings.data_dir / "changes" / f"{order['order_id']}.json",
+                       {"text": order.get("request_text"), "overrides": found.overrides,
+                        "read": found.read, "unread": found.unread})
         async with self.stage(order, "build", "building") as rec:
             rec["note"] = "placeholder"
         async with self.stage(order, "evaluate", "testing") as rec:
