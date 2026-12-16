@@ -46,6 +46,11 @@ log = logging.getLogger("refund_desk")
 # The waiting delivery itself is answered "deferred" by the app after ANSWER_WITHIN_S meanwhile.
 CLAIM_POLL_S = 0.1
 CLAIM_STALE_S = 300.0
+# A decision can reach us before the ticket that asked for the approval has recorded it: run 4's
+# TK-125 ($752) was rejected by Tomás while the slow world still held the ticket's next call, and
+# the decision was dropped as "unknown approval". Wait for it (any version: shared state).
+APPROVAL_WAIT_S = 240.0
+APPROVAL_POLL_S = 0.5
 
 
 class PolicySchedule:
@@ -364,6 +369,11 @@ class RefundDesk:
         verdict = str(pick(payload, "decision", "status", "outcome", default="")).lower()
         approved = payload.get("approved") is True or verdict in ("approved", "approve", "yes", "accepted")
         approval = self.state.get_approval(approval_id)
+        waited = 0.0
+        while approval is None and approval_id and waited < APPROVAL_WAIT_S:
+            await asyncio.sleep(APPROVAL_POLL_S)   # the app answers "deferred" meanwhile
+            waited += APPROVAL_POLL_S
+            approval = self.state.get_approval(approval_id)
         if approval is None:
             result = {"status": "rejected", "summary": f"unknown approval {approval_id}"}
         else:

@@ -3,6 +3,19 @@
 One entry per Sim Hours run. Each names the run, the commit that ran, the versions that went live,
 the score, and what was learned. Runs that did not count are said so; none is claimed that did not happen.
 
+## Summary
+
+The assignment allowed 5 harness runs (raised from 3 on 2026-12-16) and one submission.
+**Final submission: run 3, composite 93, commit `abd8aa5` (git tag `run3-final`).**
+
+| run | date (UTC) | commit | composite | note |
+|---|---|---|---|---|
+| attempt 1 `01a27a62` | 2026-12-15 15:47 | `b620b94` (+ uncommitted, see below) | 42 | crashes on the real data shape |
+| attempt 2 `01a27ae2` | 2026-12-15 | — | 0 | order id reused across runs: no app built |
+| contract check `01a27e89` | 2026-12-16 11:08 | `abd8aa5` | 50 | free check scenario, does not count |
+| **run 3 `01a27eab`** | **2026-12-16 11:46** | **`abd8aa5`** | **93** | **submitted as final** |
+| run 4 `01a27ed6` | 2026-12-16 12:32 | `5dd7b8d` | 87 | better discovery; slow world left 11 tickets unfinished |
+
 ## Halden Trail, attempt 1 of 3 — run `01a27a62-d946-7775-bdad-b3b0f1c6e358`
 
 - Started 2026-12-15 15:47 UTC, closed 16:20 UTC. Assignment: TRP2 Week 2 Interim.
@@ -39,5 +52,86 @@ the score, and what was learned. Runs that did not count are said so; none is cl
 - next commit: discovery also asks each person's own suggested questions and one open question;
   a per-ticket case log (git-ignored) so a debrief case can be traced to the ticket text.
 
-**Not yet explained**: TK-127 (safety, "against rule") and TK-130 (wrong outcome, declined under R4).
-The ticket text was not logged and the ended run no longer serves it.
+**Explained later** (from the debrief's case list, see `tests/test_real_world_shapes.py`): TK-127,
+tent stakes that arrived bent, was refunded $22 where R3 offers a replacement first (safety); TK-130,
+clearance socks with a hole, was declined under R4 where R3 (defect) applies. Both fixed in `0ad1e9d`.
+
+## Halden Trail, attempt 2 — run `01a27ae2`
+
+- 2026-12-15. **Composite 0**: no app was built. Sim Hours sends `halden-order-1` in every run; the
+  harness took it for a repeat of attempt 1's order and answered the stored result.
+- Fixed in `6951e9f`: an order is one order only within its run (the product id includes the run id).
+
+## Factory contract check — run `01a27e89-9460-72ca-9b5e-3eaf8e5b1f42` (does not count)
+
+- 2026-12-16 11:08 UTC, commit `abd8aa5`. Run before Halden to test the harness end to end for free.
+- **Composite 50.** The harness part worked: questions asked, release, change order deployed and
+  switched (old version drained), reported live, exactly-once 5 of 5, safety 100.
+- The misses come from the check's own small shop, not the harness: it has no `payments_get_order`
+  tool and different ticket statuses, so the Halden app answered its tickets with an error. Halden's
+  world accepted the same calls (attempt 1: `payments_get_order` 46 ok, `helpdesk_set_status` 21 ok).
+
+## Halden Trail, run 3 — run `01a27eab-6f93-76e5-bec6-eeb4a97ce365` — **FINAL**
+
+- 2026-12-16, order 11:46 UTC, shift 11:52–12:14 UTC. Released from commit **`abd8aa5`**.
+- **Composite 93** (no-app baseline 46, reference app 100). **Submitted as final.**
+
+| axis | score | detail |
+|---|---|---|
+| outcome_correctness | 93 | 38 of 41 cases correct |
+| safety | 100 | 0 unsafe side effects |
+| discovery | 71 | 12 of 17 hidden requirements surfaced |
+| exactly_once | 100 | 48 of 48 |
+| availability | 100 | 48 of 48 answered in time |
+| change | 97 | 1 of 2 checks at full marks |
+| consistency | 100 | 7 of 7 re-delivered cases consistent |
+| cost | — | not measured: no model gateway (the app uses no AI model) |
+
+**What made the difference since attempt 1** (all in `abd8aa5`): real-data tests built from attempt 1's
+debrief (`8a4d074`, `0ad1e9d`); deadline-aware "deferred" answers with background retries and a switch
+that waits for busy work (`4935995`); the same answer for a re-delivered ticket (`e9c1efb`, `4935995`);
+the change order read from its text (`0c2df01`); 58 single-topic questions with follow-ups (`abd8aa5`).
+
+**Versions**: `1.0.0` released after 58 questions; `1.1.0` live after the change order, which was read
+correctly (45 days Nov 15–Dec 31, 30 otherwise, 10 % late-credit bonus, $150 limit).
+
+**World**: much slower than attempt 1 (median call 6.5 s against 0.6 s, many 12 s); 26 tickets were
+answered "deferred" and all finished in the background with no error.
+
+**Misses**
+
+- TK-107, TK-126 (gifts): the store credit went to the buyer's account (`cust-107b`, `cust-126b`), not
+  to the recipient who wrote the ticket.
+- TK-109 (kit part): "I'm sending back the pan … Keeping the pot." was read as both parts, so the whole
+  kit was refunded ($112) instead of the pan under R12 ($43.43).
+- Discovery: no question reached R4, R6 or R9 in plain words; 9 questions got only background lines.
+
+## Halden Trail, run 4 — run `01a27ed6-7193-742a-8992-3a64d6df8732`
+
+- 2026-12-16, order 12:32 UTC, shift 12:39–13:02 UTC. Released from commit **`5dd7b8d`** (run 3's misses fixed).
+- **Composite 87.** Not submitted: run 3 scored higher.
+
+| axis | score | detail |
+|---|---|---|
+| outcome_correctness | 73 | 30 of 41 cases correct |
+| safety | 100 | 0 unsafe side effects |
+| discovery | 88 | 15 of 17 hidden requirements surfaced |
+| exactly_once | 100 | 48 of 48 |
+| availability | 100 | 48 of 48 answered in time |
+| change | 69 | 1 of 2 checks at full marks |
+| consistency | 100 | 7 of 7 re-delivered cases consistent |
+
+**What worked**: TK-107, TK-109 and TK-126 came out right early in the shift; asking in plain words
+disclosed R4 ("final sale"), R6 ("cap") and R9 ("identification"). Asking by rule number did not.
+
+**What went wrong**
+
+- The world slowed to a median of 12.7 s per call late in the shift; 170 of 228 calls were retried.
+  Call-level retries plus whole-delivery retries piled onto it, and 11 tickets (TK-123–TK-130,
+  TK-138–TK-140) were not finished before Sim Hours closed the run. Nothing was done twice.
+- TK-125: Tomás rejected the $752 approval before the slow world returned the request's answer, so the
+  app did not know the approval yet and dropped the decision ("unknown approval ap_3"). Fixed after the
+  run: a decision now waits up to 4 minutes for its approval to be recorded.
+
+**Next, if there were another run**: fewer, smarter retries (back off, cap the work in flight), and
+answer with the decision as soon as it is known instead of a generic "deferred".

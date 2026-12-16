@@ -471,3 +471,52 @@ async def test_case_log_keeps_each_ticket_apart_when_they_run_at_once(real, tmp_
     assert sorted(r["payload"]["ticket_id"] for r in rows) == ["TK-107", "TK-109"]
     for r in rows:
         assert r["ticket"]["id"] == r["payload"]["ticket_id"]
+
+
+async def test_a_decision_that_arrives_before_its_approval_is_recorded_is_still_applied(real, monkeypatch):
+    """Run 4: Tomás rejected TK-125's $752 while the slow world still held the answer to the approval
+    request; the app said "unknown approval ap_3" and the customer was never told. Now the decision
+    waits until the ticket has recorded the approval, then applies it."""
+    import apps.refund_desk.desk as desk_mod
+    monkeypatch.setattr(desk_mod, "APPROVAL_POLL_S", 0.01)
+    w, desk = real
+    add_run1(w, "TK-125")
+    real_call = w.call
+    gate, created = asyncio.Event(), []
+
+    async def slow_answer(tool, args=None, *, idempotency_key=None):
+        out = await real_call(tool, args, idempotency_key=idempotency_key)
+        if tool == "teamchat_request_approval":
+            created.append(out)        # the world has made the approval ...
+            await gate.wait()          # ... but its answer is slow to reach the desk
+        return out
+
+    w.call = slow_answer
+    ticket = asyncio.create_task(deliver(w, desk, "TK-125"))
+    for _ in range(500):
+        if created:
+            break
+        await asyncio.sleep(0.01)
+    approval_id = "ap-" + str(len(w.keys))
+    assert desk.state.get_approval(approval_id) is None, "the race: decided before it is recorded"
+    decision = asyncio.create_task(desk.handle(
+        "approval.decided", {"event_id": "evt_17", "approval_id": approval_id, "decision": "rejected",
+                             "by": "tomas", "amount": 75200}, "2026-12-15T16:06:52Z"))
+    await asyncio.sleep(0.05)
+    assert not decision.done(), "must wait for the approval, not drop it"
+    gate.set()
+    await ticket
+    res = await asyncio.wait_for(decision, timeout=5)
+    assert "declined" in res["summary"], res
+    assert "not approved" in w.made("helpdesk_reply")[-1]["text"]
+    assert not (w.made("payments_refund") or w.made("payments_credit"))
+
+
+async def test_an_approval_that_never_appears_is_still_answered(real, monkeypatch):
+    import apps.refund_desk.desk as desk_mod
+    monkeypatch.setattr(desk_mod, "APPROVAL_WAIT_S", 0.05)
+    monkeypatch.setattr(desk_mod, "APPROVAL_POLL_S", 0.01)
+    w, desk = real
+    res = await desk.handle("approval.decided", {"event_id": "e", "approval_id": "ap-999", "decision": "approved"},
+                            "2026-12-15T16:06:52Z")
+    assert "unknown approval" in res["summary"] and not w.made("payments_refund")
