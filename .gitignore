@@ -5,3 +5,7 @@ __pycache__/
 # runtime state: holds world tokens, never commit
 data/
 .env
+# Claude Code files: local only
+.claude/
+CLAUDE.md
+CLAUDE.local.md
