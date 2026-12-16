@@ -91,6 +91,8 @@ SIMHOURS_SIGNING_SECRET=whsec_... .venv/bin/python scripts/call.py order_status 
 | `harness/world.py` | World client: MCP over JSON or SSE, retries with backoff, refuses changing calls without an idempotency key, logs `ask_person` to `conversations/` |
 | `scripts/call.py` | Signed test client for the front door |
 | `scripts/world.py` | Calls the world directly: `tools` lists every service with its schema |
+| `scripts/capture_practice.py` | Phase 1 only: saves the practice copy's raw answers to `data/views/practice/`; `--writes` also makes changing calls, then `practice_reset` |
+| `tests/test_real_world_shapes.py` | The refund desk on answers saved from the real world, every call checked against the real schemas |
 | `tests/fake_world.py` | Fake world for tests: SSE sessions, a help desk that returns 503, refunds keyed on idempotency |
 
 ## Contract details we rely on
