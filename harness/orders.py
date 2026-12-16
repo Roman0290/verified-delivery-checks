@@ -191,7 +191,7 @@ class OrderPipeline:
         if world is not None:
             async with self.stage(order, "change_question", "live") as rec:
                 try:
-                    view = await asyncio.wait_for(world.view(), timeout=20)
+                    view = await asyncio.wait_for(world.view(), timeout=60)   # view took 32 s in attempt 1
                     answer = await asyncio.wait_for(ask_about_change(
                         world, view, order=order, conversations_dir=self.settings.conversations_dir), timeout=60)
                 except Exception as e:  # noqa: BLE001 - a follow-up question never fails a live change

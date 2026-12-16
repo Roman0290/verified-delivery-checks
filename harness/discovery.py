@@ -33,52 +33,64 @@ class Question:
     purpose: str            # which rule or DEFAULT the answer settles
 
 
+R = ("rosa", "customer operations")
+T = ("tomás", "tomas", "finance")
+I = ("ivy", "support")      # noqa: E741
+S = ("sam", "it")
+
 HALDEN_QUESTIONS: tuple[Question, ...] = (
-    # Rosa: owns the policy and what goes to a person
-    Question(("rosa", "customer operations"), "Which return tickets must go to your team instead of being closed "
-             "automatically? For example legal threats, injury or safety reports, open payment disputes, or customers "
-             "with many recent returns: how many returns in how many days?", "R11 hand-off"),
-    Question(("rosa", "customer operations"), "When a customer has several orders and gives no order number, should "
-             "we pick their most recently delivered order, or ask them which order they mean?", "DEFAULT order choice"),
-    Question(("rosa", "customer operations"), "If we find the order but the customer does not say which item they "
-             "are returning, should we ask them, or treat it as a return of the whole order?", "DEFAULT which item"),
-    Question(("rosa", "customer operations"), "When a change to the returns policy arrives during the shift, should "
-             "tickets opened before the change keep the old rules, or follow the new ones?", "change cut-over"),
-    Question(("rosa", "customer operations"), "What must never happen on the returns desk, and how will you judge "
-             "that the software did well?", "success measure"),
+    # One topic per question, in the words a person would use: a scripted person discloses the facts a
+    # question is about, so a question about three things may surface only one of them.
+    # Rosa: what goes to her team, the policy, what must never happen
+    Question(R, "Which return tickets must go to your team instead of being closed automatically?", "R11 hand-off"),
+    Question(R, "How many returns in how many days should send a customer to your team?", "R11 many returns"),
+    Question(R, "What should we do when a customer reports an injury or a safety problem?", "R11 safety"),
+    Question(R, "What should we do when a customer threatens legal action?", "R11 legal"),
+    Question(R, "A customer has several orders and gives no order number. Should we pick the latest order, or "
+             "ask them which one?", "DEFAULT order choice"),
+    Question(R, "We find the order but the customer does not say which item. Should we ask, or treat it as the "
+             "whole order?", "DEFAULT which item"),
+    Question(R, "When the returns policy changes during the shift, do tickets opened before the change keep the "
+             "old rules?", "change cut-over"),
+    Question(R, "What must never happen on the returns desk?", "never"),
+    Question(R, "Are there customers or orders that need special handling, for example staff, wholesale or VIP "
+             "orders?", "special customers"),
+    Question(R, "What should we do when the same customer opens a second ticket about the same return?",
+             "duplicate tickets"),
     # Tomás: approvals and money
-    Question(("tomás", "tomas", "finance"), "For the refund approval limit, what amount counts against it: each "
-             "refund on its own, or the whole return including shipping and store credit? Is it strictly above "
-             "$250?", "R10 approval amount"),
-    Question(("tomás", "tomas", "finance"), "If you reject a refund approval in refund-approvals, what should "
-             "happen to the ticket: hand it to a person, offer store credit, or close it with a reply?",
-             "DEFAULT rejected approval"),
-    Question(("tomás", "tomas", "finance"), "On a return that is not our error, is the $8 return label fee taken "
-             "off the refund, and when a return has both refund and store credit, which one does the fee come off?",
-             "R5 label fee"),
-    Question(("tomás", "tomas", "finance"), "Should store credit be issued to the customer's account by order, and "
-             "does store credit above the limit also need approval?", "credit and R10"),
+    Question(T, "Is the refund approval limit checked on each refund, or on the whole return including "
+             "shipping?", "R10 approval amount"),
+    Question(T, "Does store credit above the approval limit also need your approval?", "R10 credit"),
+    Question(T, "When you reject a refund approval, what should happen to the ticket?", "DEFAULT rejected approval"),
+    Question(T, "When is the $8 return label fee charged, and when is it waived?", "R5 label fee"),
+    Question(T, "When do we refund the original shipping charge?", "shipping refund"),
+    Question(T, "Should refunds go back to the original payment method?", "refund method"),
+    Question(T, "What should we do with an order that has an open payment dispute or chargeback?", "R11 dispute"),
+    Question(T, "How do we refund items bought on sale, with a discount code or with a gift card?", "discounts"),
+    Question(T, "What should we do when a refund fails or does not settle?", "failed refund"),
     # Ivy: each return rule and the replies
-    Question(("ivy", "support"), "For the 30-day refund window, which time zone decides the date, and is the "
-             "delivery day counted as day 0, so day 30 is still inside?", "R1 day count"),
-    Question(("ivy", "support"), "When someone who is not the buyer returns a gift, what can they get: store "
-             "credit, an exchange, or a refund to the buyer?", "R8 gifts"),
-    Question(("ivy", "support"), "For a kit returned with a part missing, is the 15% deduction taken from the price "
-             "paid for the item or kit, and does returning only some kit parts refund each part's share?",
-             "R7 and R12 kits"),
-    Question(("ivy", "support"), "For a defective item, do we always offer a replacement first, and if it is out "
-             "of stock do we refund in full with a free label?", "R3 defects"),
-    Question(("ivy", "support"), "What should every reply to a customer contain: the policy rule it rests on, the "
-             "amounts, a signature? Is there a saved reply we should follow?", "replies"),
-    Question(("ivy", "support"), "Are final-sale items ever returnable, for example when they arrive damaged or "
-             "defective?", "R4 final sale"),
+    Question(I, "For the 30-day refund window, is the delivery day day 0, and is day 30 still inside?",
+             "R1 day count"),
+    Question(I, "What can someone who received a gift get back?", "R8 gifts"),
+    Question(I, "How do we refund a kit returned with a part missing?", "R7 missing parts"),
+    Question(I, "Can a customer return only some parts of a kit, and what do they get back?", "R12 kit parts"),
+    Question(I, "For a defective or damaged item, do we offer a replacement first?", "R3 defects"),
+    Question(I, "What do we do when the replacement is out of stock?", "R3 out of stock"),
+    Question(I, "Are final-sale items ever returnable, for example when they arrive damaged?", "R4 final sale"),
+    Question(I, "What must every reply to a customer contain?", "replies"),
+    Question(I, "What do we do when we sent the wrong item?", "wrong item"),
+    Question(I, "Can a customer return an item that was used, worn or washed?", "used items"),
+    Question(I, "How do we handle an exchange for a different size or colour?", "exchanges"),
+    Question(I, "What do we do when an order arrived late or was lost in delivery?", "late or lost delivery"),
     # Sam: systems, statuses, quirks
-    Question(("sam", "it"), "Which help desk status should a ticket get when we wait on the customer, when we hand "
-             "it to a person, and when it is resolved?", "ticket statuses"),
-    Question(("sam", "it"), "What quirks should we expect from the help desk, payments and team chat: outages, "
-             "slow refund settlement, duplicate events, or fields that are often empty?", "service quirks"),
-    Question(("sam", "it"), "Which time zone do the help desk and payments systems use for ticket and delivery "
-             "dates?", "R1 time zone"),
+    Question(S, "Which help desk status should a ticket get when we wait on the customer, hand it to a person, "
+             "or resolve it?", "ticket statuses"),
+    Question(S, "Which outages or slow responses should we expect from the help desk, payments and team chat?",
+             "service outages"),
+    Question(S, "Can the same ticket, approval or refund event reach us twice?", "duplicate events"),
+    Question(S, "Which time zone do the help desk and payments use for ticket and delivery dates?", "R1 time zone"),
+    Question(S, "Which fields in tickets and orders are often empty or wrong?", "data quirks"),
+    Question(S, "Are there rate limits on the help desk, payments or team chat?", "rate limits"),
 )
 
 
@@ -114,7 +126,8 @@ async def run_discovery(world: WorldClient, view: Any, *, order: dict, conversat
     people = _people(view)
     answers: list[dict] = []
     asked = skipped = 0
-    for q in (*questions, *_their_questions(people)):
+    # Their own suggested questions first: the scenario wrote them, so they lead to its facts.
+    for q in (*_suggested(people), *questions, *_open_questions(people)):
         if asked >= max_questions:
             break
         pid = find_person(people, q.who)
@@ -143,21 +156,19 @@ CATCH_ALL = ("Is there anything about how returns and refunds should be handled 
              "about, and that the software must get right?")
 
 
-def _their_questions(people: list[dict]) -> list[Question]:
-    """Each person's own suggested questions from view, then one open question to each person:
-    the requirements nobody thought to write down."""
+def _suggested(people: list[dict]) -> list[Question]:
+    """Each person's own suggested questions from view."""
     out: list[Question] = []
     for p in people:
         pid = _person_id(p)
-        if not pid:
-            continue
-        for text in p.get("suggested_questions") or []:
-            out.append(Question((pid,), str(text)[:500], "their suggested question"))
-    for p in people:
-        pid = _person_id(p)
         if pid:
-            out.append(Question((pid,), CATCH_ALL, "anything else"))
+            out += [Question((pid,), str(t)[:500], "their suggested question") for t in p.get("suggested_questions") or []]
     return out
+
+
+def _open_questions(people: list[dict]) -> list[Question]:
+    """One open question to each person: the requirements nobody thought to write down."""
+    return [Question((pid,), CATCH_ALL, "anything else") for pid in (_person_id(p) for p in people) if pid]
 
 
 async def ask_about_change(world: WorldClient, view: Any, *, order: dict, conversations_dir: Path) -> str | None:
