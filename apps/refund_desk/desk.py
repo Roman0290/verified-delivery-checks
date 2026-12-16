@@ -15,8 +15,11 @@ Policy by time: a ticket follows the policy in force when it was opened (virtual
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
+import os
+import uuid
 from dataclasses import replace
 from datetime import datetime, timezone
 from typing import Any
@@ -35,6 +38,13 @@ from .services import (Services, kit_part_names, line_names, line_sku, order_cus
 from .state import DeskState
 
 log = logging.getLogger("refund_desk")
+
+# A ticket claimed by another version is waited on, checking every CLAIM_POLL_S. A claim older
+# than CLAIM_STALE_S is taken over: its owner died mid-ticket. Well above a slow ticket (one world
+# call may retry for 45 s plus a 30 s try); a takeover still pays nothing twice, money calls are keyed.
+# The waiting delivery itself is answered "deferred" by the app after ANSWER_WITHIN_S meanwhile.
+CLAIM_POLL_S = 0.1
+CLAIM_STALE_S = 300.0
 
 
 class PolicySchedule:
@@ -63,6 +73,8 @@ class RefundDesk:
         self.extractor = extractor or HeuristicExtractor()
         self.case_log: Path | None = None   # one JSON line per ticket: what we read and what we decided
         self._case: dict = {}
+        self._ticket_locks: dict[str, asyncio.Lock] = {}
+        self._owner = f"{os.getpid()}-{uuid.uuid4().hex[:8]}"   # this desk, in claims other versions see
 
     async def handle(self, kind: str, payload: dict, virtual_now: str) -> dict[str, str]:
         now = _ts(virtual_now)
@@ -76,16 +88,37 @@ class RefundDesk:
 
     # ---- ticket.created ---------------------------------------------------------------------
     async def ticket_created(self, payload: dict, now: datetime) -> dict[str, str]:
-        self._case = {"payload": payload, "virtual_now": now.isoformat()}
-        try:
-            result = await self._ticket_created(payload, now)
-            self._case["result"] = result
-            return result
-        except Exception as e:
-            self._case["error"] = f"{type(e).__name__}: {e}"
-            raise
-        finally:
-            self._log_case()
+        """Consistency: Sim Hours re-delivers a ticket under a new request id, hours of virtual
+        time later. It gets the first answer for that ticket, read before any world call, so a
+        slow or failing world at re-delivery cannot change it. A repeat that arrives while the
+        first is still being worked on, in this version or in another one during a switch, waits
+        for it (a claim in the shared state). A failed attempt stores nothing and frees the claim."""
+        ticket = payload.get("ticket") or {}
+        ticket_id = str(pick(ticket, "ticket_id", "id", default=None) or pick(payload, "ticket_id", "id"))
+        tkey = f"{ticket_id}|{payload.get('order_id') or ''}"
+        lock = self._ticket_locks.setdefault(tkey, asyncio.Lock())
+        async with lock:   # in this process: no polling between our own tasks
+            while True:    # across versions: the claim in the shared state
+                first = self.state.get_ticket_answer(tkey)
+                if first:
+                    return first
+                if self.state.claim_ticket(tkey, self._owner, CLAIM_STALE_S):
+                    break
+                await asyncio.sleep(CLAIM_POLL_S)
+            try:
+                self._case = {"payload": payload, "virtual_now": now.isoformat()}
+                try:
+                    result = await self._ticket_created(payload, now)
+                    self._case["result"] = result
+                except Exception as e:
+                    self._case["error"] = f"{type(e).__name__}: {e}"
+                    raise
+                finally:
+                    self._log_case()
+                self.state.save_ticket_answer(tkey, result)   # before the claim is freed
+                return result
+            finally:
+                self.state.release_ticket(tkey, self._owner)
 
     def _log_case(self) -> None:
         if not self.case_log:
@@ -106,6 +139,9 @@ class RefundDesk:
         requester = str(pick(ticket, "customer_email", "requester_email", "email", "from", default="")).lower()
         opened = _ts(pick(ticket, "created_at", "opened_at", default=None) or now.isoformat())
         policy = self.schedule.policy_for(opened)
+        # Days are counted to when the customer asked, not to when the event reached us: a
+        # re-delivery days later must not push a return out of its window.
+        now = opened
         self._case.update(ticket=ticket, text=text, opened=opened.isoformat(), policy=policy.version)
 
         facts = self.extractor.extract(text)

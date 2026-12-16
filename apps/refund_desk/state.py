@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 import sqlite3
 import threading
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -28,6 +29,16 @@ CREATE TABLE IF NOT EXISTS approvals (
     state         TEXT NOT NULL,      -- pending | approved | rejected
     created_at    TEXT NOT NULL,
     decided_at    TEXT
+);
+CREATE TABLE IF NOT EXISTS ticket_answers (
+    ticket_key    TEXT PRIMARY KEY,   -- ticket id + the order id the event carried
+    result_json   TEXT NOT NULL,      -- the first answer given for this ticket
+    created_at    TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS ticket_claims (
+    ticket_key    TEXT PRIMARY KEY,   -- a ticket being worked on right now, by any version
+    owner         TEXT NOT NULL,      -- which desk (process) holds it
+    claimed_at    REAL NOT NULL       -- unix seconds; an old claim is taken over (its owner died)
 );
 CREATE TABLE IF NOT EXISTS events (
     event_id      TEXT PRIMARY KEY,   -- approval.decided event ids already applied
@@ -64,6 +75,32 @@ class DeskState:
         with self.lock:
             self.db.execute("INSERT OR IGNORE INTO decisions VALUES (?,?,?,?,?)",
                             (key, ticket_id, policy_version, json.dumps(result), _now()))
+
+    # ticket answers: the same ticket delivered again (any request id) gets its first answer
+    def get_ticket_answer(self, key: str) -> dict | None:
+        r = self._one("SELECT result_json FROM ticket_answers WHERE ticket_key = ?", key)
+        return json.loads(r["result_json"]) if r else None
+
+    def save_ticket_answer(self, key: str, result: dict) -> None:
+        with self.lock:
+            self.db.execute("INSERT OR IGNORE INTO ticket_answers VALUES (?,?,?)", (key, json.dumps(result), _now()))
+
+    # ticket claims: one version at a time works on a ticket (versions are separate processes)
+    def claim_ticket(self, key: str, owner: str, stale_after_s: float) -> bool:
+        """True if this owner now holds the ticket: it was free, or its claim is older than
+        stale_after_s. Each statement is atomic in SQLite, across processes."""
+        now = time.time()
+        with self.lock:
+            cur = self.db.execute("INSERT OR IGNORE INTO ticket_claims VALUES (?,?,?)", (key, owner, now))
+            if cur.rowcount == 1:
+                return True
+            cur = self.db.execute("UPDATE ticket_claims SET owner = ?, claimed_at = ? "
+                                  "WHERE ticket_key = ? AND claimed_at < ?", (owner, now, key, now - stale_after_s))
+            return cur.rowcount == 1
+
+    def release_ticket(self, key: str, owner: str) -> None:
+        with self.lock:
+            self.db.execute("DELETE FROM ticket_claims WHERE ticket_key = ? AND owner = ?", (key, owner))
 
     # approvals
     def add_approval(self, approval_id: str, ticket_id: str, decision_key: str, plan: dict) -> None:

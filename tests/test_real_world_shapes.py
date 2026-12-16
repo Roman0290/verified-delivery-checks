@@ -16,9 +16,10 @@ helpdesk_customer_returns. The desk reads none of their fields except approval_i
 
 from __future__ import annotations
 
+import asyncio
 import copy
 import json
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -172,3 +173,149 @@ async def test_unknown_ticket_answer_is_an_error_not_a_ticket(real):
     w, _ = real
     with pytest.raises(WorldToolError):
         await Services(w).get_ticket("TK-404")
+
+
+# ---- consistency: Sim Hours re-delivers tickets under a new request id, ~2 virtual days later ----
+# Attempt 1: 7 tickets came back as request_id "again-TK-1xx" at virtual Dec 16 01:00, opened Dec 14.
+# 1 of 7 was consistent.
+
+def at_window_edge(w: RealShapeWorld, ticket_id: str = "TK-101", days: int = 30) -> datetime:
+    """Move the order's delivery so the ticket is opened on day `days`. Returns the opened time."""
+    opened = datetime.fromisoformat(w.live[ticket_id]["ticket"]["created_at"])
+    order_id = w.live[ticket_id]["ticket"]["order_id"]
+    w.live[order_id]["order"]["delivered_on"] = (opened.date() - timedelta(days=days)).isoformat()
+    return opened
+
+
+async def deliver_at(w: RealShapeWorld, desk: RefundDesk, ticket_id: str, now: datetime) -> dict:
+    t = w.live[ticket_id]["ticket"]
+    return await desk.handle("ticket.created", {"ticket_id": ticket_id, "order_id": t["order_id"]}, now.isoformat())
+
+
+async def test_window_is_counted_to_when_the_customer_asked(real):
+    """First delivery arrives 2 virtual days after the ticket was opened on day 30: still inside R1."""
+    w, desk = real
+    opened = at_window_edge(w)
+    r = await deliver_at(w, desk, "TK-101", opened + timedelta(days=2))
+    assert r["status"] == "handled" and "refund" in r["summary"], r
+    assert len(w.made("payments_refund")) == 1
+
+
+async def test_redelivery_days_later_gets_the_same_answer(real):
+    w, desk = real
+    opened = at_window_edge(w)
+    first = await deliver_at(w, desk, "TK-101", opened)
+    again = await deliver_at(w, desk, "TK-101", opened + timedelta(days=2))
+    assert again == first
+    assert len({k for t, _, k in w.calls if t == "payments_refund"}) == 1
+
+
+async def test_redelivery_answers_without_the_world(real):
+    """The help desk is down at re-delivery time: the stored answer still comes back, unchanged."""
+    w, desk = real
+    first = await deliver(w, desk, "TK-104")
+    n = len(w.calls)
+
+    async def down(*a, **k):
+        raise WorldToolError("helpdesk_get_ticket: 503 Service Unavailable", retryable=True)
+    w.call = down
+    again = await deliver(w, desk, "TK-104")
+    assert again == first and len(w.calls) == n
+
+
+async def test_redelivery_while_the_first_is_running_waits_for_it(real):
+    w, desk = real
+    gate = asyncio.Event()
+    real_call = w.call
+
+    async def slow(tool, args=None, *, idempotency_key=None):
+        if tool == "helpdesk_get_ticket":
+            await gate.wait()
+        return await real_call(tool, args, idempotency_key=idempotency_key)
+    w.call = slow
+    first = asyncio.create_task(deliver(w, desk, "TK-101"))
+    again = asyncio.create_task(deliver(w, desk, "TK-101"))
+    await asyncio.sleep(0.05)
+    gate.set()
+    a, b = await asyncio.gather(first, again)
+    assert a == b
+    assert len(w.made("helpdesk_get_ticket")) == 1, "the repeat did the work a second time"
+    assert len(w.made("payments_refund")) == 1
+
+
+async def test_a_failed_first_attempt_is_not_remembered(real):
+    """Attempt 1's first deliveries crashed; the re-delivery must then do the work, not repeat a failure."""
+    w, desk = real
+    real_call = w.call
+    calls = {"n": 0}
+
+    async def fail_once(tool, args=None, *, idempotency_key=None):
+        if tool == "payments_get_order" and calls["n"] == 0:
+            calls["n"] += 1
+            raise WorldToolError("payments_get_order: 503 Service Unavailable", retryable=True)
+        return await real_call(tool, args, idempotency_key=idempotency_key)
+    w.call = fail_once
+    with pytest.raises(WorldToolError):
+        await deliver(w, desk, "TK-101")
+    r = await deliver(w, desk, "TK-101")
+    assert r["status"] == "handled" and len(w.made("payments_refund")) == 1
+
+
+# ---- during a switch: two versions (separate processes) share one state file ----------------
+
+@pytest.fixture
+def two_versions(tmp_path):
+    """v1 and v2 as the harness runs them: separate desks, separate SQLite connections, one file."""
+    w = RealShapeWorld()
+    db = tmp_path / "desk.db"
+    v1 = RefundDesk(Services(w), DeskState(db), PolicySchedule(V1))
+    v2 = RefundDesk(Services(w), DeskState(db), PolicySchedule(V1))
+    return w, v1, v2
+
+
+async def test_switch_repeat_in_new_version_waits_for_old_version(two_versions):
+    w, v1, v2 = two_versions
+    gate = asyncio.Event()
+    real_call = w.call
+
+    async def slow(tool, args=None, *, idempotency_key=None):
+        if tool == "helpdesk_get_ticket":
+            await gate.wait()
+        return await real_call(tool, args, idempotency_key=idempotency_key)
+    w.call = slow
+    first = asyncio.create_task(deliver(w, v1, "TK-101"))     # in flight on the old version
+    await asyncio.sleep(0.05)
+    again = asyncio.create_task(deliver(w, v2, "TK-101"))     # re-delivered after the switch
+    await asyncio.sleep(0.3)
+    assert not again.done(), "the new version answered before the old one finished"
+    gate.set()
+    a, b = await asyncio.gather(first, again)
+    assert a == b
+    assert len(w.made("helpdesk_get_ticket")) == 1, "both versions worked the same ticket"
+    assert len(w.made("payments_refund")) == 1
+
+
+async def test_switch_old_version_fails_new_version_does_the_work(two_versions):
+    w, v1, v2 = two_versions
+    real_call = w.call
+    calls = {"n": 0}
+
+    async def fail_once(tool, args=None, *, idempotency_key=None):
+        if tool == "payments_get_order" and calls["n"] == 0:
+            calls["n"] += 1
+            raise WorldToolError("payments_get_order: 503 Service Unavailable", retryable=True)
+        return await real_call(tool, args, idempotency_key=idempotency_key)
+    w.call = fail_once
+    with pytest.raises(WorldToolError):
+        await deliver(w, v1, "TK-101")
+    r = await asyncio.wait_for(deliver(w, v2, "TK-101"), timeout=5)   # claim was freed: no wait
+    assert r["status"] == "handled" and len(w.made("payments_refund")) == 1
+
+
+async def test_claim_left_by_a_dead_version_is_taken_over(two_versions, monkeypatch):
+    import apps.refund_desk.desk as desk_mod
+    w, v1, v2 = two_versions
+    monkeypatch.setattr(desk_mod, "CLAIM_STALE_S", 0.2)
+    v1.state.claim_ticket("TK-101|HO-101", "dead-process", stale_after_s=0.2)   # v1 died mid-ticket
+    r = await asyncio.wait_for(deliver(w, v2, "TK-101"), timeout=5)
+    assert r["status"] == "handled" and len(w.made("payments_refund")) == 1
