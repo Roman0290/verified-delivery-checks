@@ -6,8 +6,15 @@ who owns that topic, found in view's people list by name or role. Every exchange
 conversations/<product_id>.jsonl by WorldClient.ask_person; answers are also kept in
 data/discovery/<order_id>.json. Friday's harness must write these questions from the brief instead.
 
-Budget: 60 questions per order. ask_person is never retried after it may have reached the world,
-so a failure costs at most one question. A failed question is logged and skipped, never fatal.
+Budget: 60 questions per order (the brief: "60 per order"; a change order is its own order with its
+own 60). ask_person is never retried after it may have reached the world, so a failure costs at most
+one question. A failed question is logged and skipped, never fatal.
+
+Follow-ups: a scripted person discloses the facts a question is about, and nothing else. An answer
+that names another person ("Tomás decides that") or hedges ("it depends", "except", "unless") points
+at a fact not yet disclosed, so it gets one follow-up: the same question to the person named, or a
+question about the exceptions. FOLLOW_UP_ROOM questions are kept for them; any room left after the
+follow-ups goes back to planned questions that did not fit.
 """
 
 from __future__ import annotations
@@ -23,7 +30,8 @@ from .world import WorldClient, WorldError
 
 log = logging.getLogger("harness.discovery")
 
-MAX_QUESTIONS = 50   # of the 60 allowed per order; the rest is kept for the change order
+MAX_QUESTIONS = 58   # of the 60 allowed per order: 2 spare, a failed call may still have counted
+FOLLOW_UP_ROOM = 8   # of MAX_QUESTIONS, kept for follow-ups until the planned questions are asked
 
 
 @dataclass(frozen=True)
@@ -57,6 +65,7 @@ HALDEN_QUESTIONS: tuple[Question, ...] = (
              "orders?", "special customers"),
     Question(R, "What should we do when the same customer opens a second ticket about the same return?",
              "duplicate tickets"),
+    Question(R, "Which tickets count as routine, the ones that should close without your team?", "routine tickets"),
     # Tomás: approvals and money
     Question(T, "Is the refund approval limit checked on each refund, or on the whole return including "
              "shipping?", "R10 approval amount"),
@@ -68,6 +77,11 @@ HALDEN_QUESTIONS: tuple[Question, ...] = (
     Question(T, "What should we do with an order that has an open payment dispute or chargeback?", "R11 dispute"),
     Question(T, "How do we refund items bought on sale, with a discount code or with a gift card?", "discounts"),
     Question(T, "What should we do when a refund fails or does not settle?", "failed refund"),
+    Question(T, "Who is allowed to approve a refund in team chat?", "R10 approvers"),
+    Question(T, "What must an approval request in team chat say?", "R10 approval request"),
+    Question(T, "What should happen when an approval request gets no answer?", "R10 no answer"),
+    Question(T, "What should we do if the same approval is decided twice, or approved and then rejected?",
+             "R10 duplicate decisions"),
     # Ivy: each return rule and the replies
     Question(I, "For the 30-day refund window, is the delivery day day 0, and is day 30 still inside?",
              "R1 day count"),
@@ -78,6 +92,7 @@ HALDEN_QUESTIONS: tuple[Question, ...] = (
     Question(I, "What do we do when the replacement is out of stock?", "R3 out of stock"),
     Question(I, "Are final-sale items ever returnable, for example when they arrive damaged?", "R4 final sale"),
     Question(I, "What must every reply to a customer contain?", "replies"),
+    Question(I, "What must a reply to a customer never say?", "replies never"),
     Question(I, "What do we do when we sent the wrong item?", "wrong item"),
     Question(I, "Can a customer return an item that was used, worn or washed?", "used items"),
     Question(I, "How do we handle an exchange for a different size or colour?", "exchanges"),
@@ -121,34 +136,97 @@ def find_person(people: list[dict], words: tuple[str, ...]) -> str | None:
 
 async def run_discovery(world: WorldClient, view: Any, *, order: dict, conversations_dir: Path,
                         data_dir: Path, questions: tuple[Question, ...] = HALDEN_QUESTIONS,
-                        max_questions: int = MAX_QUESTIONS) -> dict:
-    """Ask each question of its person. Returns {"asked", "answered", "skipped", "answers": [...]}."""
+                        max_questions: int = MAX_QUESTIONS, follow_up_room: int = FOLLOW_UP_ROOM) -> dict:
+    """Ask each question of its person, then follow up on answers that point further.
+    Returns {"asked", "answered", "skipped", "followed_up", "answers": [...]}."""
     people = _people(view)
     answers: list[dict] = []
+    seen: set[tuple[str, str]] = set()
     asked = skipped = 0
+
+    async def ask(pid: str, text: str, purpose: str) -> str | None:
+        nonlocal asked
+        asked += 1
+        seen.add((pid, text))
+        try:
+            answer = await world.ask_person(pid, text, conversations_dir=conversations_dir,
+                                            product_id=order["product_id"], order_id=order["order_id"],
+                                            run_id=order["run_id"], purpose=purpose)
+            answers.append({"persona_id": pid, "purpose": purpose, "question": text, "answer": answer})
+            return answer if isinstance(answer, str) else str(answer)
+        except WorldError as e:
+            log.warning("ask_person %s failed: %s", pid, e)
+            answers.append({"persona_id": pid, "purpose": purpose, "question": text, "error": str(e)})
+            return None
+
     # Their own suggested questions first: the scenario wrote them, so they lead to its facts.
+    planned: list[tuple[str, Question]] = []
     for q in (*_suggested(people), *questions, *_open_questions(people)):
-        if asked >= max_questions:
-            break
         pid = find_person(people, q.who)
         if not pid:
             skipped += 1
             log.info("no person for %s (%s)", q.who, q.purpose)
+        elif (pid, q.text) not in {(p, x.text) for p, x in planned}:
+            planned.append((pid, q))
+
+    leads: list[tuple[str, str, str]] = []   # (pid, question, purpose), in the order found
+    first_room = max(0, max_questions - follow_up_room)
+    left = list(planned)
+    while left and asked < first_room:
+        pid, q = left.pop(0)
+        answer = await ask(pid, q.text, q.purpose)
+        if answer:
+            leads += follow_ups(people, pid, q, answer)
+    followed = 0
+    for pid, text, purpose in leads:   # referrals before exceptions: follow_ups lists them that way
+        if asked >= max_questions:
+            break
+        if (pid, text) in seen:
             continue
-        asked += 1
-        try:
-            text = await world.ask_person(pid, q.text, conversations_dir=conversations_dir,
-                                          product_id=order["product_id"], order_id=order["order_id"],
-                                          run_id=order["run_id"], purpose=q.purpose)
-            answers.append({"persona_id": pid, "purpose": q.purpose, "question": q.text, "answer": text})
-        except WorldError as e:
-            log.warning("ask_person %s failed: %s", pid, e)
-            answers.append({"persona_id": pid, "purpose": q.purpose, "question": q.text, "error": str(e)})
+        await ask(pid, text, purpose)
+        followed += 1
+    while left and asked < max_questions:   # room the follow-ups did not use
+        pid, q = left.pop(0)
+        await ask(pid, q.text, q.purpose)
+    if left:
+        log.warning("discovery budget spent: %d planned questions not asked", len(left))
     out = {"asked": asked, "answered": sum(1 for a in answers if "answer" in a), "skipped": skipped,
-           "answers": answers}
+           "followed_up": followed, "not_asked": len(left), "answers": answers}
     path = data_dir / "discovery" / f"{order['order_id']}.json"
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(out, indent=2))
+    return out
+
+
+_HEDGE = re.compile(r"\b(it depends|depends on|except|exception|unless|usually|normally|sometimes|in most cases|"
+                    r"not always|case by case|apart from|other than)\b", re.I)
+
+
+def _first_names(people: list[dict]) -> dict[str, str]:
+    """person id -> the words an answer would use for them: first name (with and without accents) and id."""
+    import unicodedata
+    out: dict[str, str] = {}
+    for p in people:
+        pid = _person_id(p)
+        name = str(p.get("display_name") or p.get("name") or "").split("·")[0].strip().split(" ")[0]
+        if pid:
+            plain = unicodedata.normalize("NFKD", name).encode("ascii", "ignore").decode()
+            out[pid] = "|".join(re.escape(w.lower()) for w in {name, plain, pid} if w)
+    return out
+
+
+def follow_ups(people: list[dict], pid: str, q: Question, answer: str) -> list[tuple[str, str, str]]:
+    """What an answer points at: the same question to each other person it names, then (if it hedges)
+    a question to the same person about the exceptions."""
+    out: list[tuple[str, str, str]] = []
+    low = answer.lower()
+    for other, words in _first_names(people).items():
+        if other != pid and re.search(rf"(?<![a-z])({words})(?![a-z])", low):
+            out.append((other, q.text, f"follow-up (named by {pid}): {q.purpose}"))
+    if _HEDGE.search(answer):
+        topic = q.text if len(q.text) <= 300 else q.text[:297] + "..."
+        out.append((pid, f'You mentioned exceptions. For "{topic}", which exceptions or special cases must the '
+                         f"software handle?", f"follow-up (exceptions): {q.purpose}"))
     return out
 
 
