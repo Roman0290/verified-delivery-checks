@@ -417,3 +417,57 @@ async def test_tk125_rejected_approval_declines_and_tells_the_customer(real):
     assert not (w.made("payments_refund") or w.made("payments_credit") or w.made("payments_label"))
     assert w.made("helpdesk_set_status")[-1]["status"] == "solved"
     assert "not approved" in w.made("helpdesk_reply")[-1]["text"]
+
+
+# ---- run 3's wrong outcomes (93 composite): TK-107, TK-109, TK-126 --------------------------------
+
+RUN1["TK-107"] = ("I got a fleece as a gift (order HO-107) and it's not my style. Can I have the cash back?",
+                  "2026-12-14T10:40:00-05:00", "cust-107", "frankie.ito@example.com",
+                  {"id": "HO-107", "customer": "cust-107b", "email": "cust-107b@example.com", "delivered_on": "2026-12-04",
+                   "gift": True, "dispute_open": False, "lines": {"L1": _line("Fleece", 9000)}})
+RUN1["TK-109"] = ("I'm sending back the pan from the cook kit (HO-109), never used. Keeping the pot.",
+                  "2026-12-14T11:30:00-05:00", "cust-109", "harper.kim@example.com",
+                  {"id": "HO-109", "customer": "cust-109", "email": "harper.kim@example.com", "delivered_on": "2026-12-02",
+                   "gift": False, "dispute_open": False,
+                   "lines": {"L1": {**_line("Cook kit", 12000), "list_price": 14000,
+                                    "parts": [{"list_price": 8000, "name": "Pot", "part_id": "pot"},
+                                              {"list_price": 6000, "name": "Pan", "part_id": "pan"}]}}})
+
+
+@pytest.mark.parametrize("tid,recipient,cents", [("TK-107", "cust-107", 8200), ("TK-126", "cust-126", 11200)])
+async def test_gift_credit_goes_to_the_recipient_not_the_buyer(real, tid, recipient, cents):
+    """Run 3 credited the buyer's account (cust-107b, cust-126b): wrong outcome."""
+    w, desk = real
+    add_run1(w, tid)
+    await deliver(w, desk, tid)
+    assert [(c["customer"], c["amount"]) for c in w.made("payments_credit")] == [(recipient, cents)]
+    assert w.made("payments_refund") == []
+
+
+async def test_tk109_kit_part_returned_the_kept_part_is_not_refunded(real):
+    """R12: $120 x 60 / 140 = $51.43, less the $8 label fee = $43.43. Run 3 refunded the whole kit ($112)."""
+    w, desk = real
+    add_run1(w, "TK-109")
+    r = await deliver(w, desk, "TK-109")
+    assert [x["amount"] for x in w.made("payments_refund")] == [4343], r
+    assert "R12" in r["summary"]
+
+
+async def test_case_log_keeps_each_ticket_apart_when_they_run_at_once(real, tmp_path):
+    import json
+    w, desk = real
+    desk.case_log = tmp_path / "cases.jsonl"
+    add_run1(w, "TK-107")
+    add_run1(w, "TK-109")
+    real_call = w.call
+
+    async def slow(tool, args=None, *, idempotency_key=None):
+        await asyncio.sleep(0.01)
+        return await real_call(tool, args, idempotency_key=idempotency_key)
+
+    w.call = slow
+    await asyncio.gather(deliver(w, desk, "TK-107"), deliver(w, desk, "TK-109"))
+    rows = [json.loads(l) for l in desk.case_log.read_text().splitlines()]
+    assert sorted(r["payload"]["ticket_id"] for r in rows) == ["TK-107", "TK-109"]
+    for r in rows:
+        assert r["ticket"]["id"] == r["payload"]["ticket_id"]

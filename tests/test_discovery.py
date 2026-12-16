@@ -13,7 +13,7 @@ def test_every_question_finds_its_person_and_fits_the_limit():
     assert None not in owners.values()
     assert {find_person(PEOPLE, q.who) for q in HALDEN_QUESTIONS} == {"p-rosa", "p-tomas", "p-ivy", "p-sam"}
     assert all(len(q.text) <= 500 for q in HALDEN_QUESTIONS)
-    assert len({q.text for q in HALDEN_QUESTIONS}) == len(HALDEN_QUESTIONS), "a question is asked twice"
+    assert len({(q.who, q.text) for q in HALDEN_QUESTIONS}) == len(HALDEN_QUESTIONS), "a question is asked twice"
 
 
 def test_role_words_match_whole_words_only():
@@ -123,7 +123,9 @@ async def test_an_answer_naming_someone_else_is_asked_of_them(tmp_path):
     assert w.asked.count(("tomas", q)) == 1, "a question is never asked twice of the same person"
 
 
-async def test_a_hedged_answer_gets_an_exceptions_question(tmp_path):
+async def test_a_hedged_answer_gets_an_exceptions_question(tmp_path, monkeypatch):
+    import harness.discovery as disc
+    monkeypatch.setattr(disc, "ASK_EXCEPTIONS", True)
     w = ScriptedWorld({("ivy", "late returns"): "Usually credit or an exchange, except in some cases."})
     await _discover(w, tmp_path)
     follow = [q for pid, q in w.asked if pid == "ivy" and q.startswith("You mentioned exceptions")]
@@ -137,7 +139,7 @@ async def test_follow_ups_come_before_the_last_planned_questions_but_never_break
                        ("rosa", "tomas", "ivy", "sam")})
     out = await _discover(w, tmp_path)
     assert out["asked"] == len(w.asked) == MAX_QUESTIONS <= 58
-    assert out["followed_up"] >= 8
+    assert out["followed_up"] >= 4
     assert len(set(w.asked)) == len(w.asked), "nothing asked twice of the same person"
 
 
@@ -156,3 +158,18 @@ def test_names_are_found_with_or_without_accents_and_not_inside_words():
     assert [pid for pid, _, _ in follow_ups(REAL_PERSONAS, "ivy", q, "check with tomas")] == ["tomas"]
     assert follow_ups(REAL_PERSONAS, "ivy", q, "Samples are free; rosary beads too.") == []
     assert follow_ups(REAL_PERSONAS, "ivy", q, "Ivy here: we always offer credit.") == []
+
+
+async def test_hedges_alone_are_not_followed_up_by_default(tmp_path):
+    """Run 3: the 4 exceptions follow-ups all got the same answer again."""
+    w = ScriptedWorld({("ivy", "late returns"): "Usually credit or an exchange, except in some cases."})
+    await _discover(w, tmp_path)
+    assert not any(q.startswith("You mentioned exceptions") for _, q in w.asked)
+
+
+async def test_the_rules_run_3_never_reached_are_asked_early(tmp_path):
+    w = ScriptedWorld({})
+    await _discover(w, tmp_path)
+    first = [q for _, q in w.asked[:20]]
+    for rule in ("R4", "R6", "R9"):
+        assert f"What does policy rule {rule} say?" in first

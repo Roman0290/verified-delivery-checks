@@ -63,6 +63,10 @@ class Facts:
     notes: tuple[str, ...] = ()
 
 
+_KEEP = re.compile(r"\b(keep|keeping|kept|hold on to|holding on to|hang on to|not (?:returning|sending)|"
+                   r"won'?t (?:return|send))\b", re.I)
+
+
 class HeuristicExtractor:
     name = "heuristic-v1"
 
@@ -139,7 +143,9 @@ class HeuristicExtractor:
     @staticmethod
     def _match_parts(t: str, kits: dict[str, dict[str, str]], line_ids: tuple[str, ...]) -> dict[str, tuple[str, ...]]:
         out = {}
-        low = t.lower()
+        # A part named only where the customer keeps it ("Keeping the pot.") is not coming back:
+        # run 3's TK-109 returned the pan and kept the pot, and was refunded as the whole kit.
+        low = " ".join(c for c in re.split(r"[.;!?\n]|,\s*(?:but|and)\b|\bbut\b", t.lower()) if not _KEEP.search(c))
         for lid in line_ids:
             parts = kits.get(lid)
             if not parts:

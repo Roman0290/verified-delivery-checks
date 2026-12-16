@@ -20,6 +20,7 @@ import json
 import logging
 import os
 import uuid
+from contextvars import ContextVar
 from dataclasses import replace
 from datetime import datetime, timezone
 from typing import Any
@@ -84,9 +85,19 @@ class RefundDesk:
         self.schedule = schedule
         self.extractor = extractor or HeuristicExtractor()
         self.case_log: Path | None = None   # one JSON line per ticket: what we read and what we decided
-        self._case: dict = {}
+        self._case_var: ContextVar[dict] = ContextVar(f"case-{id(self)}", default={})
         self._ticket_locks: dict[str, asyncio.Lock] = {}
         self._owner = f"{os.getpid()}-{uuid.uuid4().hex[:8]}"   # this desk, in claims other versions see
+
+    # One case record per ticket, even when tickets run at once (each delivery is its own task).
+    # Run 3: a shared record mixed ticket ids up in the case log while the world was slow.
+    @property
+    def _case(self) -> dict:
+        return self._case_var.get()
+
+    @_case.setter
+    def _case(self, value: dict) -> None:
+        self._case_var.set(value)
 
     async def handle(self, kind: str, payload: dict, virtual_now: str) -> dict[str, str]:
         now = _ts(virtual_now)
@@ -194,6 +205,11 @@ class RefundDesk:
             return await self._ask_which_item(ticket_id, order.order_id, facts)
 
         request = self._request(facts, order.is_gift, requester, email)
+        ticket_customer = str(pick(ticket, "customer", "customer_id", default="") or "")
+        if not request.requester_is_purchaser and ticket_customer:
+            # A gift recipient's credit is theirs, not the buyer's (run 3: TK-107 and TK-126 credited the
+            # buyer's account, cust-107b / cust-126b), and their own returns count for R11.
+            customer = ticket_customer
         history = CustomerHistory(await self.s.customer_returns(customer or email, policy.returns_lookback_days))
         decision = decide(policy, order, request, history, now)
         self._case.update(facts=repr(facts), returns_in_lookback=history.returns_in_lookback,
