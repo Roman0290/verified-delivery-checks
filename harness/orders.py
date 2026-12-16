@@ -22,6 +22,7 @@ from typing import Any
 from .config import ROOT, Settings
 from .deploy import Deployer
 from .discovery import ask_about_change, run_discovery
+from .hold import answers_markdown, clear_go, wait_for_go
 from .records import log_stage
 from .store import Store, now_iso
 from .traffic import TrafficChannel
@@ -126,6 +127,10 @@ class OrderPipeline:
 
     async def _new_product(self, order: dict, world: WorldClient | None) -> None:
         product_id = order["product_id"]
+        go_file = self.settings.data_dir / "release-go"
+        hold = self.settings.hold_before_deploy and world is not None
+        if hold:
+            clear_go(go_file)   # a go file left from an earlier run must not skip this pause
         async with self.stage(order, "discover", "discovering") as rec:
             if world is None:
                 rec["note"] = "synthetic world: no discovery"
@@ -137,6 +142,18 @@ class OrderPipeline:
                                             data_dir=self.settings.data_dir)
                 rec["note"] = (f"read view; asked {found['asked']}, answered {found['answered']}, "
                                f"no person for {found['skipped']}")
+        if hold:
+            async with self.stage(order, "hold", "building") as rec:
+                page = self.settings.data_dir / "discovery" / f"{order['order_id']}.md"
+                page.parent.mkdir(parents=True, exist_ok=True)
+                page.write_text(answers_markdown(found, order, go_file=go_file))
+                log.warning("HOLD: discovery answers in %s", page)
+                before = _git_head()
+                h = await wait_for_go(go_file, max_s=self.settings.hold_max_s, poll_s=self.settings.hold_poll_s)
+                after = _git_head()
+                rec["commit_sha"] = after
+                rec["note"] = (f"paused for a person to apply discovery: {h['outcome']} after {h['waited_s']} s; "
+                               f"commit {before[:12]} -> {after[:12]}; code committed: {h['committed']}")
         async with self.stage(order, "build", "building") as rec:
             rec["note"] = f"placeholder: using {self.settings.default_app_module}"  # TODO: coding agent
         async with self.stage(order, "evaluate", "testing") as rec:

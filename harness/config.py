@@ -69,5 +69,11 @@ class Settings:
     # apps.refund_desk.app is the hand-written Halden Trail desk; apps.stub.app takes no action.
     default_app_module: str = field(default_factory=lambda: os.environ.get("HARNESS_APP_MODULE", "apps.refund_desk.app"))
 
+    # Optional pause between discovery and deploy of a new product (harness/hold.py): a person
+    # applies the answers, commits, then creates the go file. Off unless HOLD_BEFORE_DEPLOY=1.
+    hold_before_deploy: bool = field(default_factory=lambda: os.environ.get("HOLD_BEFORE_DEPLOY") == "1")
+    hold_max_s: float = field(default_factory=lambda: float(os.environ.get("HOLD_MAX_S", "14400")))  # 4 h of 6
+    hold_poll_s: float = field(default_factory=lambda: float(os.environ.get("HOLD_POLL_S", "2")))
+
 
 settings = Settings()

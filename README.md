@@ -38,6 +38,18 @@ and loops `endpoint_inbox_next → endpoint_inbox_ack → handle → endpoint_re
 World webhooks (`approval.decided`, `refund.settled`) arrive the same way. Raw items, with tokens
 blanked, are logged to `data/relay/inbox.jsonl` (git-ignored).
 
+### Pause before deploy, to apply discovery (optional)
+
+```bash
+HOLD_BEFORE_DEPLOY=1 .venv/bin/python -m harness.relay
+```
+
+After discovery, the harness writes the answers to `data/discovery/<order_id>.md` and waits before deploy
+(Phase 1's clock is frozen). Change the app as [docs/discovery-cheatsheet.md](docs/discovery-cheatsheet.md)
+says, run the tests, commit, then `touch data/release-go`. It waits while `apps/` or `harness/` has
+uncommitted changes, so the release names the code that runs, and goes on by itself after `HOLD_MAX_S`
+(default 14400 s). The ledger records the pause and the commit before and after.
+
 ### HTTPS transport (public host or tunnel)
 
 Register the public `https://<host>/mcp` URL and save the shown-once `whsec_...` secret as
