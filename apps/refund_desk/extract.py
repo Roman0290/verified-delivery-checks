@@ -25,6 +25,27 @@ def _any(text: str, *phrases: str) -> bool:
     return any(re.search(p, text, re.I) for p in phrases)
 
 
+ARRIVED = r"(arrived|came|was delivered|were delivered|showed up|turned up)"
+DAMAGE = (r"(cracked|broken|damaged|smashed|torn|bent|dented|crushed|shattered|scratched|ripped|snapped|"
+          r"wet|soaked|unusable)")
+NEGATED_USE = re.compile(r"\b(never|not|n'?t|haven'?t|hasn'?t|didn'?t|wasn'?t|weren'?t)\s+(been\s+|even\s+|once\s+)?"
+                         r"(worn|wore|wear|used|use|washed|opened)\b(\s+(it|them))?", re.I)
+# Words that ask for a return or a remedy. Without one, and without a problem we recognise, we do
+# not know what the customer wants: the desk then moves no money (see `asks_for_return`).
+RETURN_INTENT = (r"\breturn", r"send (it|them|this|these) back", r"sending (it|them)? ?back", r"\bsend back",
+                 r"\brefund", r"money back", r"cash back", r"\breimburse", r"\bexchange", r"\bswap",
+                 r"store credit", r"\bcredit\b", r"\breplace", r"too (big|small|large|tight|loose|short|long)",
+                 r"(doesn'?t|don'?t|didn'?t|does not|do not) fit", r"half a size", r"changed my mind",
+                 r"(don'?t|do not|no longer) (need|want|like)", r"not (my style|what I expected|as described)",
+                 r"isn'?t what I expected")
+
+
+def _without_negated_use(t: str) -> str:
+    """'Never worn', 'never used it', 'haven't opened it' say the item is UNUSED: drop them before
+    looking for signs of use (TK-103, TK-121, TK-138 were read as used)."""
+    return NEGATED_USE.sub(" ", t)
+
+
 @dataclass(frozen=True)
 class Facts:
     order_ref: str | None
@@ -36,6 +57,7 @@ class Facts:
     missing_parts: bool
     declines_replacement: bool
     says_gift: bool
+    asks_for_return: bool = True            # the customer asks to return, or for a refund, credit or exchange
     line_ids: tuple[str, ...] = ()          # which order lines; empty = could not tell
     part_ids: dict[str, tuple[str, ...]] = field(default_factory=dict)  # kit line -> parts returned
     notes: tuple[str, ...] = ()
@@ -52,15 +74,23 @@ class HeuristicExtractor:
                       r"\bcaught fire\b", r"\bflared? up\b", r"\bexplod", r"\bsafety\b", r"\bbleed", r"\bshock(ed)?\b")
         legal = _any(t, r"\blawyer", r"\battorney", r"\bsue\b", r"\bsuing\b", r"\blegal action", r"\bcourt\b",
                      r"\bsmall claims", r"\blawsuit")
-        if _any(t, r"\bwrong (item|size|colou?r|product)", r"\bnot what I ordered", r"\bsent me the wrong"):
+        # Our error only when WE sent the wrong thing. "Wrong size" alone is the customer's fit (TK-126,
+        # TK-131): reading it as our error would pay shipping back and waive the fee, against R5.
+        if _any(t, r"\b(sent|shipped|gave) (me |us )?(the |a )?wrong\b", r"\bwrong (item|product|model|order)\b",
+                r"\bnot what I ordered", r"\bI ordered (an? |the )?[\w -]{1,30}? (but|and) (got|received)\b",
+                r"\bnot the (item|one|colou?r|size) I ordered"):
             cond = Condition.WRONG_ITEM
-        elif _any(t, r"arrived (cracked|broken|damaged|smashed|torn)", r"(cracked|broken|damaged) (on|when it) arriv",
-                  r"damaged in (shipping|transit)", r"was (already )?(cracked|broken|damaged) when"):
+        elif _any(t, rf"\b{ARRIVED}\b(\s+[\w-]+){{0,4}}?\s+{DAMAGE}\b", rf"\b{DAMAGE}\s+(on|when it|when they|upon) arriv",
+                  r"damaged in (shipping|transit)", rf"\bwas (already )?{DAMAGE} when"):
             cond = Condition.DAMAGED_ON_ARRIVAL
-        elif _any(t, r"\bdefect", r"\bfaulty\b", r"stopped working", r"\bbroke\b", r"\bleak", r"\bseam",
-                  r"zipper (broke|failed|split)", r"fell apart", r"\bmalfunction", r"doesn'?t work", r"\bcracked\b"):
+        elif _any(t, r"\bdefect", r"\bfaulty\b", r"stopped working", r"\bbroke\b", r"\bbroken\b", r"\bdamaged\b",
+                  r"\bleak", r"\bseam", r"zipper (broke|failed|split)", r"fell apart", r"came apart",
+                  r"\bmalfunction", r"doesn'?t work", r"\bcracked\b", r"\bhole\b", r"\bsplit\b", r"\bripped\b",
+                  r"\btore\b", r"\bfray(ed|ing)?\b", r"\bpeel(ed|ing)\b", r"\bsnapped\b", r"\bunusable\b",
+                  r"\bbent\b", r"\bdented\b"):
             cond = Condition.DEFECTIVE
-        elif _any(t, r"\bworn\b", r"\bwore\b", r"\bused (it|them)\b", r"\bwashed\b", r"after (a|one|two|few) (hike|trip|use)"):
+        elif _any(_without_negated_use(t), r"\bworn\b", r"\bwore\b", r"\bused (it|them)\b", r"\bwashed\b",
+                  r"after (a|one|two|few) (hike|trip|use)"):
             cond = Condition.USED
         else:
             cond = Condition.UNUSED
@@ -83,6 +113,7 @@ class HeuristicExtractor:
             declines_replacement=_any(t, r"(don'?t|do not|no) (want )?(a )?replacement", r"not (a )?replacement",
                                       r"rather (have|get) (a|my) (refund|money)"),
             says_gift=_any(t, r"\bgift\b", r"\bgave me\b", r"was given"),
+            asks_for_return=_any(t, *RETURN_INTENT),
             line_ids=line_ids, part_ids=part_ids, notes=notes,
         )
 

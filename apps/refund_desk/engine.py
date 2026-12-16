@@ -94,6 +94,9 @@ class ReturnRequest:
     requester_is_purchaser: bool = True  # False for a gift recipient (R8 applies only then)
     declines_replacement: bool = False  # R3: customer refused a replacement
     replacement_available: bool | None = None  # R3: None = not tried yet; False = out of stock
+    # Safety: no problem we recognise and no return asked for (TK-127, "arrived bent", was refunded as
+    # a change of mind). We cannot tell what the customer wants, so a person decides; no money moves.
+    unclear: bool = False
 
 
 @dataclass(frozen=True)
@@ -217,6 +220,8 @@ def decide(policy: Policy, order: Order | None, request: ReturnRequest | None,
         handoff.append("open payment dispute")
     if history.returns_in_lookback > policy.handoff_returns_threshold:
         handoff.append(f"{history.returns_in_lookback} returns in the last {policy.returns_lookback_days} days")
+    if request.unclear:
+        handoff.append("the message names no problem we recognise and asks for no return")
     if handoff:
         return Decision(policy.version, Kind.HANDOFF, TicketStatus.WITH_PERSON, ("R11",),
                         tuple(f"Handed to a person: {h}." for h in handoff))

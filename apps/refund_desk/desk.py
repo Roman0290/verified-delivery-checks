@@ -29,7 +29,7 @@ from harness.world import idem_key
 
 from . import replies
 from .engine import (
-    CustomerHistory, Decision, Kind, Remedy, ReturnItem, ReturnRequest, decide,
+    Condition, CustomerHistory, Decision, Kind, Remedy, ReturnItem, ReturnRequest, decide,
 )
 from .extract import Facts, HeuristicExtractor
 from .policy import POLICIES, Policy
@@ -204,7 +204,8 @@ class RefundDesk:
                       for lid in f.line_ids)
         return ReturnRequest(items=items, wants=f.wants, injury_or_safety=f.injury_or_safety,
                              legal_threat=f.legal_threat, requester_is_purchaser=purchaser,
-                             declines_replacement=f.declines_replacement)
+                             declines_replacement=f.declines_replacement,
+                             unclear=f.condition is Condition.UNUSED and not f.asks_for_return)
 
     async def _try_replacements(self, d: Decision, req: ReturnRequest, order, history, now, key):
         sent_all = True
@@ -359,7 +360,7 @@ def _decision_key(order_id: str, r: ReturnRequest) -> str:
         "order": order_id,
         "items": sorted([i.line_id, sorted(i.part_ids), i.condition.value, i.missing_parts] for i in r.items),
         "wants": r.wants.value, "declines_replacement": r.declines_replacement,
-        "injury": r.injury_or_safety, "legal": r.legal_threat, "purchaser": r.requester_is_purchaser,
+        "injury": r.injury_or_safety, "legal": r.legal_threat, "unclear": r.unclear, "purchaser": r.requester_is_purchaser,
     }
     return idem_key("decision", json.dumps(ident, sort_keys=True))
 

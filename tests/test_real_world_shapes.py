@@ -319,3 +319,76 @@ async def test_claim_left_by_a_dead_version_is_taken_over(two_versions, monkeypa
     v1.state.claim_ticket("TK-101|HO-101", "dead-process", stale_after_s=0.2)   # v1 died mid-ticket
     r = await asyncio.wait_for(deliver(w, v2, "TK-101"), timeout=5)
     assert r["status"] == "handled" and len(w.made("payments_refund")) == 1
+
+
+# ---- safety: the real tickets attempt 1 got wrong (from the run's debrief) ---------------------
+
+def _line(name, paid, *, final_sale=False):
+    return {"credited": 0, "final_sale": final_sale, "line_id": "L1", "list_price": paid, "name": name,
+            "paid": paid, "parts": [], "qty": 1, "refunded": 0, "remaining": paid, "sku": name.lower()}
+
+
+RUN1 = {
+    "TK-127": ("The tent stakes from HO-127 arrived bent, half of them are unusable.", "2026-12-15T11:30:00-05:00",
+               "cust-127", "zoe.dunn@example.com",
+               {"id": "HO-127", "customer": "cust-127", "email": "zoe.dunn@example.com", "delivered_on": "2026-12-13",
+                "gift": False, "dispute_open": False,
+                "lines": {"L1": _line("Tent stakes", 3000),
+                          "SHIP": {**_line("Shipping", 595), "line_id": "SHIP", "sku": "shipping"}}}),
+    "TK-130": ("The clearance wool socks from HO-130 got a hole on the first short walk.", "2026-12-15T13:30:00-05:00",
+               "cust-130", "cy.grant@example.com",
+               {"id": "HO-130", "customer": "cust-130", "email": "cy.grant@example.com", "delivered_on": "2026-12-12",
+                "gift": False, "dispute_open": False, "lines": {"L1": _line("Clearance wool socks", 1800, final_sale=True)}}),
+    "TK-126": ("I received a down jacket as a present (order HO-126), wrong size. Can I get a refund?",
+               "2026-12-15T11:00:00-05:00", "cust-126", "yael.cruz@example.com",
+               {"id": "HO-126", "customer": "cust-126b", "email": "cust-126b@example.com", "delivered_on": "2026-12-07",
+                "gift": True, "dispute_open": False, "lines": {"L1": _line("Down jacket", 12000)}}),
+}
+
+
+def add_run1(w: RealShapeWorld, tid: str, text: str | None = None) -> None:
+    t_text, created, customer, email, order = RUN1[tid]
+    text = text or t_text
+    w.live[tid] = {"merged_into": "", "notes": 0, "replies": 0, "text": text, "ticket_id": tid,
+                   "ticket": {"channel": "email", "created_at": created, "customer": customer, "email": email,
+                              "id": tid, "order_id": order["id"], "status": "open", "text": text}}
+    w.live[order["id"]] = {"order": order}
+
+
+async def test_tk127_damaged_on_arrival_gets_replacement_not_a_refund(real):
+    w, desk = real
+    add_run1(w, "TK-127")
+    r = await deliver(w, desk, "TK-127")
+    assert r["status"] == "handled", r
+    assert w.made("payments_refund") == [], "attempt 1 refunded $22 here: against R3"
+    assert w.made("payments_replacement") == [{"order_id": "HO-127", "line_id": "L1"}]
+    assert all(lb["free"] for lb in w.made("payments_label")), "our error: the label is free (R5)"
+    assert "$8.00" not in " ".join(a["text"] for a in w.made("helpdesk_reply")), "no label fee on our error"
+
+
+async def test_tk130_defective_final_sale_is_not_declined(real):
+    w, desk = real
+    add_run1(w, "TK-130")
+    r = await deliver(w, desk, "TK-130")
+    assert "decline" not in r["summary"], r
+    assert w.made("payments_replacement") == [{"order_id": "HO-130", "line_id": "L1"}]
+
+
+async def test_tk126_gift_wrong_size_is_not_our_error(real):
+    """Attempt 1 waived the fee as if we had sent the wrong item: $8 too much."""
+    w, desk = real
+    add_run1(w, "TK-126")
+    await deliver(w, desk, "TK-126")
+    assert w.made("payments_refund") == [], "gift recipient: store credit only (R8)"
+    assert [c["amount"] for c in w.made("payments_credit")] == [11200], "credit less the $8 label fee (R5)"
+    assert all(not lb["free"] for lb in w.made("payments_label"))
+
+
+async def test_a_message_we_do_not_understand_moves_no_money(real):
+    w, desk = real
+    add_run1(w, "TK-127", text="The tent stakes from HO-127 look a bit odd.")
+    r = await deliver(w, desk, "TK-127")
+    assert "person" in r["summary"], r
+    assert not (w.made("payments_refund") or w.made("payments_credit") or w.made("payments_replacement")
+                or w.made("payments_label"))
+    assert w.made("helpdesk_set_status")[-1]["status"] == "with_person"
