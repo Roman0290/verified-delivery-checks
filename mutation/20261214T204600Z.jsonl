@@ -1,0 +1,18 @@
+{"mutant": "approval at >= limit", "rule": "R10", "tests": "tests/test_refund_engine.py", "caught": true}
+{"mutant": "refund window off by one", "rule": "R1", "tests": "tests/test_refund_engine.py", "caught": true}
+{"mutant": "late window off by one", "rule": "R2", "tests": "tests/test_refund_engine.py", "caught": true}
+{"mutant": "label fee skipped", "rule": "R5", "tests": "tests/test_refund_engine.py", "caught": true}
+{"mutant": "shipping not refunded on our error", "rule": "R5", "tests": "tests/test_refund_engine.py", "caught": true}
+{"mutant": "no cap by already refunded", "rule": "R6", "tests": "tests/test_refund_engine.py", "caught": true}
+{"mutant": "incomplete deduction skipped", "rule": "R7", "tests": "tests/test_refund_engine.py", "caught": true}
+{"mutant": "gift rule ignored", "rule": "R8", "tests": "tests/test_refund_engine.py", "caught": true}
+{"mutant": "missing order not asked", "rule": "R9", "tests": "tests/test_refund_engine.py", "caught": true}
+{"mutant": "3 returns hands off", "rule": "R11", "tests": "tests/test_refund_engine.py", "caught": true}
+{"mutant": "open dispute ignored", "rule": "R11", "tests": "tests/test_refund_engine.py", "caught": true}
+{"mutant": "injury ignored", "rule": "R11", "tests": "tests/test_refund_engine.py", "caught": true}
+{"mutant": "kit share truncates", "rule": "R12", "tests": "tests/test_refund_engine.py", "caught": true}
+{"mutant": "final sale ignored", "rule": "R4", "tests": "tests/test_refund_engine.py", "caught": true}
+{"mutant": "defect cover not enforced", "rule": "R3", "tests": "tests/test_refund_engine.py", "caught": true}
+{"mutant": "replacement skipped", "rule": "R3", "tests": "tests/test_refund_engine.py", "caught": true}
+{"mutant": "bonus before label fee", "rule": "change", "tests": "tests/test_refund_engine.py", "caught": true}
+{"mutant": "holiday window ignored", "rule": "change", "tests": "tests/test_refund_engine.py", "caught": true}

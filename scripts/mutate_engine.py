@@ -2,7 +2,7 @@
 
   python scripts/mutate_engine.py [tests/test_refund_engine.py]
 
-Writes one line per mutant to data/mutation/<timestamp>.jsonl and prints a summary.
+Writes one line per mutant to mutation/<timestamp>.jsonl (committed) and prints a summary.
 The engine file is restored after every mutant, and on any error.
 NOTE: run against the builder's tests this measures the builder's tests; the Saturday
 record should also run it against the examiner's holdout checks.
@@ -45,7 +45,7 @@ MUTANTS = {
 def main() -> int:
     tests = sys.argv[1] if len(sys.argv) > 1 else "tests/test_refund_engine.py"
     original = ENGINE.read_text()
-    out = ROOT / "data" / "mutation" / f"{datetime.now(timezone.utc):%Y%m%dT%H%M%SZ}.jsonl"
+    out = ROOT / "mutation" / f"{datetime.now(timezone.utc):%Y%m%dT%H%M%SZ}.jsonl"
     out.parent.mkdir(parents=True, exist_ok=True)
     caught = 0
     try:
