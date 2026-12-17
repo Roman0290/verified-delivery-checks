@@ -60,8 +60,8 @@ class Settings:
     name: str = field(default_factory=lambda: os.environ.get("HARNESS_NAME", "verified-delivery-harness"))
     version: str = field(default_factory=lambda: os.environ.get("HARNESS_VERSION", "0.1.0"))
     repo_url: str = field(default_factory=lambda: os.environ.get("HARNESS_REPO_URL", ""))
-    harnesses: list[str] = field(default_factory=lambda: _list("HARNESS_CODING_HARNESSES", "none"))
-    models: list[str] = field(default_factory=lambda: _list("HARNESS_MODELS", "none"))
+    harnesses: list[str] = field(default_factory=lambda: _list("HARNESS_CODING_HARNESSES", "claude-code"))
+    models: list[str] = field(default_factory=lambda: _list("HARNESS_MODELS", "claude-sonnet (questions, mold, builder),claude-opus (examiner)"))
 
     # World calls are made only to https:// world addresses: during Check contract the mcp_url
     # is synthetic. Tests point at a local http:// fake world and set this to 1.
