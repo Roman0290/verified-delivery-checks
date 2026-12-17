@@ -14,6 +14,7 @@ import socket
 import subprocess
 import sys
 from dataclasses import dataclass
+from pathlib import Path
 
 import httpx
 
@@ -39,12 +40,21 @@ class Deployer:
         self.running: dict[tuple[str, str], RunningVersion] = {}
 
     async def start(self, product_id: str, version: str, app_module: str, env: dict[str, str] | None = None,
-                    health_timeout_s: float = 30.0) -> RunningVersion:
+                    health_timeout_s: float = 30.0, cwd: Path | None = None) -> RunningVersion:
+        """Start one version. A built product runs its own server.py from cwd (the worktree of its release
+        commit, so blue and green each run their own code); a module of this repo runs with `-m`."""
         port = _free_port()
         # Secrets (world tokens) go through the environment, never the command line.
         proc_env = {**os.environ, **(env or {}), "PRODUCT_ID": product_id, "APP_VERSION": version, "PORT": str(port)}
+        if cwd is not None:
+            proc_env = {k: v for k, v in proc_env.items()
+                        if not k.startswith(("SIMHOURS_", "GITHUB_", "ANTHROPIC_", "OPENAI_"))}
+            proc_env["PYTHONPATH"] = str(cwd)
+            argv = [sys.executable, "server.py"]
+        else:
+            argv = [sys.executable, "-m", app_module]
         proc = subprocess.Popen(
-            [sys.executable, "-m", app_module], cwd=ROOT, env=proc_env,
+            argv, cwd=cwd or ROOT, env=proc_env,
             stdout=subprocess.DEVNULL, stderr=None,
         )
         rv = RunningVersion(product_id, version, f"http://127.0.0.1:{port}", proc)

@@ -83,13 +83,16 @@ def idem_key(*parts: Any) -> str:
 class WorldClient:
     def __init__(self, mcp_url: str, token: str, *, label: str, call_log: Path | None = None,
                  timeout_s: float = 30.0, retry_budget_s: float = 45.0, max_attempts: int = 6,
-                 http: httpx.AsyncClient | None = None, require_keys: bool = True):
+                 http: httpx.AsyncClient | None = None, require_keys: bool = True,
+                 read_tools: list[str] | tuple[str, ...] | set[str] = ()):
         if not mcp_url or not token:
             raise ValueError("WorldClient needs mcp_url and token")
         self.url = mcp_url
         self.token = token
         self.label = label                    # "factory" or "app": written to the call log
         self.require_keys = require_keys      # False only for the relay, whose tools are not world services
+        # A client's own read-only tools (from their schemas: no idempotency_key), on top of READ_TOOLS
+        self.read_tools = frozenset(READ_TOOLS | set(read_tools))
         self.call_log = call_log              # data/world_calls/<run>.jsonl (git-ignored)
         self.retry_budget_s = retry_budget_s
         self.max_attempts = max_attempts
@@ -113,7 +116,7 @@ class WorldClient:
         args = dict(args or {})
         if idempotency_key:
             args["idempotency_key"] = idempotency_key
-        if (self.require_keys and tool not in READ_TOOLS and tool not in CONTROL_TOOLS
+        if (self.require_keys and tool not in self.read_tools and tool not in CONTROL_TOOLS
                 and not args.get("idempotency_key")):
             raise ValueError(f"{tool} changes the world and needs an idempotency_key")
 
@@ -299,6 +302,17 @@ async def _read_sse_response(r: httpx.Response, req_id: int) -> dict:
         if msg.get("id") == req_id:
             return msg
     raise WorldError("SSE stream ended without a response", retryable=True)
+
+
+def read_only_tools(tools: list[dict[str, Any]]) -> list[str]:
+    """Tools that change nothing: the contract says every changing call takes an idempotency_key,
+    so a tool whose input schema has no idempotency_key only reads. Run-control tools excluded."""
+    out = []
+    for t in tools:
+        props = (t.get("inputSchema") or t.get("input_schema") or {}).get("properties") or {}
+        if t.get("name") and "idempotency_key" not in props and t["name"] not in CONTROL_TOOLS:
+            out.append(t["name"])
+    return sorted(out)
 
 
 def _tool_value(tool: str, result: dict) -> Any:

@@ -140,7 +140,8 @@ def find_person(people: list[dict], words: tuple[str, ...]) -> str | None:
 
 async def run_discovery(world: WorldClient, view: Any, *, order: dict, conversations_dir: Path,
                         data_dir: Path, questions: tuple[Question, ...] = HALDEN_QUESTIONS,
-                        max_questions: int = MAX_QUESTIONS, follow_up_room: int = FOLLOW_UP_ROOM) -> dict:
+                        max_questions: int = MAX_QUESTIONS, follow_up_room: int = FOLLOW_UP_ROOM,
+                        their_own: bool = True) -> dict:
     """Ask each question of its person, then follow up on answers that point further.
     Returns {"asked", "answered", "skipped", "followed_up", "answers": [...]}."""
     people = _people(view)
@@ -165,7 +166,8 @@ async def run_discovery(world: WorldClient, view: Any, *, order: dict, conversat
 
     # Their own suggested questions first: the scenario wrote them, so they lead to its facts.
     planned: list[tuple[str, Question]] = []
-    for q in (*_suggested(people), *questions, *_open_questions(people)):
+    extra_first, extra_last = (_suggested(people), _open_questions(people)) if their_own else ([], [])
+    for q in (*extra_first, *questions, *extra_last):
         pid = find_person(people, q.who)
         if not pid:
             skipped += 1

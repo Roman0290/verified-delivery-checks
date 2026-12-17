@@ -1,8 +1,8 @@
 """Background work for an order: the stage loop.
 
-SCAFFOLD: build and test are placeholders that only move the state and write ledger
-entries. Discovery reads the world's view but asks no questions yet. Deploy, the blue-green
-switch, mark_build_complete and report_change_live are real.
+With a real world and the factory enabled (HARNESS_BUILD=agent, the default, and the claude CLI present),
+a new product is built by agents and gated by holdout checks: harness/factory/pipeline.py. Otherwise
+(HARNESS_BUILD=handwritten) the hand-written app in HARNESS_APP_MODULE runs, as in the Halden runs.
 
 During Check contract the world's mcp_url is synthetic: then no world call is made and the
 stub app is deployed, so every contract tool still answers.
@@ -23,6 +23,7 @@ from .config import ROOT, Settings
 from .deploy import Deployer
 from .change_order import read_change
 from .discovery import ask_about_change, run_discovery
+from .factory import pipeline as factory
 from .hold import answers_markdown, clear_go, wait_for_go
 from .records import log_stage
 from .store import Store, now_iso
@@ -137,6 +138,8 @@ class OrderPipeline:
         return schedule
 
     async def _new_product(self, order: dict, world: WorldClient | None) -> None:
+        if world is not None and factory.enabled():
+            return await factory.new_product(self, order, world)   # built by agents, gated by holdout checks
         product_id = order["product_id"]
         go_file = self.settings.data_dir / "release-go"
         hold = self.settings.hold_before_deploy and world is not None
@@ -188,6 +191,8 @@ class OrderPipeline:
                                 note=f"{version} live; build marked complete", release=release)
 
     async def _change(self, order: dict, world: WorldClient | None) -> None:
+        if factory.is_factory_product(self, order["product_id"]):
+            return await factory.change(self, order, world)
         product_id = order["product_id"]
         async with self.stage(order, "analyse_change", "discovering") as rec:
             # The change's numbers are read from its text (_policy_schedule applies them to the new

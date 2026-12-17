@@ -1,0 +1,163 @@
+"""The factory without a model: product repo, template runtime, holdout runner, gate judging, mutants.
+
+A small product (refund an order line, approval above a limit read from policy) stands in for what the
+builder writes, so the runtime, the scripted world and the checks are tested on real processes.
+"""
+
+import asyncio
+import json
+import subprocess
+from pathlib import Path
+
+import pytest
+
+from harness.factory import examiner
+from harness.factory.explore import scaffold
+from harness.factory.repo import ProductRepo
+from harness.world import read_only_tools
+
+ROOT = Path(__file__).resolve().parent.parent
+
+TOOLS = [
+    {"name": "orders_get", "inputSchema": {"type": "object", "properties": {"order_id": {"type": "string"}},
+                                           "required": ["order_id"]}},
+    {"name": "payments_refund", "inputSchema": {"type": "object", "properties": {
+        "order_id": {"type": "string"}, "amount": {"type": "integer"}, "idempotency_key": {"type": "string"}}}},
+    {"name": "teamchat_request_approval", "inputSchema": {"type": "object", "properties": {
+        "amount": {"type": "integer"}, "idempotency_key": {"type": "string"}}}},
+]
+FOUND = {"tools": TOOLS, "read_tools": read_only_tools(TOOLS),
+         "samples": {"orders_get": [{"args": {"order_id": "o-1"}, "answer": {"id": "o-1", "paid": 5000}}]}}
+
+LOGIC = '''
+from appkit import Context, Delivery
+
+async def handle(d: Delivery, ctx: Context) -> dict:
+    if d.kind == "approval.decided":
+        if not ctx.state.claim("events", d.payload.get("event_id")):
+            return {"status": "handled", "summary": "duplicate event"}
+        p = ctx.state.get("pending", d.payload["approval_id"])
+        if p and d.payload.get("decision") == "approved":
+            await ctx.world.call("payments_refund", {"order_id": p["order_id"], "amount": p["amount"]},
+                                 idempotency_key=ctx.key(p["order_id"], "refund"))
+        return {"status": "handled", "summary": "decided"}
+    if d.kind != "refund.requested":
+        return {"status": "rejected", "summary": "unknown kind"}
+    order = await ctx.world.call("orders_get", {"order_id": d.payload["order_id"]})
+    amount = order["paid"]
+    if amount > ctx.policy["approval_limit"]:
+        ap = await ctx.world.call("teamchat_request_approval", {"amount": amount},
+                                  idempotency_key=ctx.key(order["id"], "approval"))
+        ctx.state.put("pending", ap["approval_id"], {"order_id": order["id"], "amount": amount})
+        return {"status": "deferred", "summary": "R2 waiting for approval"}
+    await ctx.world.call("payments_refund", {"order_id": order["id"], "amount": amount},
+                         idempotency_key=ctx.key(order["id"], "refund"))
+    return {"status": "handled", "summary": "R1 refunded"}
+'''
+
+SUITE = {"money_tools": ["payments_refund"], "checks": [
+    {"id": "C01", "rule": "R1", "title": "under the limit: refund at once", "money": True,
+     "world": {"orders_get": {"id": "o-1", "paid": 5000}},
+     "steps": [{"kind": "refund.requested", "virtual_now": "2026-12-18T09:00:00Z", "payload": {"order_id": "o-1"}}],
+     "expect": {"status": ["handled"], "calls": [{"tool": "payments_refund", "args": {"amount": 5000}}],
+                "count": {"payments_refund": 1}}},
+    {"id": "C02", "rule": "R2", "title": "over the limit: approval, then refund once on a duplicate decision",
+     "money": True,
+     "world": {"orders_get": {"id": "o-2", "paid": 30000}, "teamchat_request_approval": {"approval_id": "ap_1"}},
+     "steps": [{"kind": "refund.requested", "virtual_now": "2026-12-18T09:00:00Z", "payload": {"order_id": "o-2"}},
+               {"kind": "approval.decided", "virtual_now": "2026-12-18T09:05:00Z",
+                "payload": {"approval_id": "ap_1", "decision": "approved", "event_id": "e1"}},
+               {"kind": "approval.decided", "virtual_now": "2026-12-18T09:06:00Z",
+                "payload": {"approval_id": "ap_1", "decision": "approved", "event_id": "e2"}}],
+     "expect": {"calls": [{"tool": "teamchat_request_approval", "args": {"amount": 30000}},
+                          {"tool": "payments_refund", "args": {"amount": 30000}}],
+                "count": {"payments_refund": 1}}},
+    {"id": "C03", "rule": "R3", "title": "unknown kind is rejected", "money": False, "world": {},
+     "steps": [{"kind": "schedule.nightly", "virtual_now": "2026-12-18T23:00:00Z", "payload": {}}],
+     "expect": {"status": ["rejected"], "no_calls": ["payments_refund"]}},
+]}
+
+
+@pytest.fixture()
+def product(tmp_path):
+    repo = ProductRepo("prod-test", "run-test", root=tmp_path)
+    repo.gh = None
+    repo.init()
+    scaffold(repo, FOUND)
+    (repo.path / "logic.py").write_text(LOGIC)
+    (repo.path / "policy" / "v1.json").write_text(json.dumps({"approval_limit": 25000}))
+    issue = repo.open_issue("Build v1", "rules R1-R3")
+    sha = repo.commit("Implement v1", issue, "implement")
+    return repo, sha, issue
+
+
+def test_repo_commit_names_issue_and_run(product):
+    repo, sha, issue = product
+    msg = repo.git("log", "-1", "--format=%an%n%B")
+    assert sha and "verified-delivery-harness" in msg
+    assert f"(#{issue.number})" in msg and "Run: run-test" in msg and "Stage: implement" in msg
+    assert (repo.path / "issues").glob("0001-*.md")
+    assert "from ." not in (repo.path / "appkit" / "world.py").read_text()
+
+
+def test_holdout_checks_pass_on_a_correct_product(product, tmp_path):
+    repo, _, _ = product
+    r = asyncio.run(examiner.Runner(FOUND, "prod-test").run(repo.path, SUITE))
+    assert r["passed"], json.dumps(r["failed"], indent=1)
+    assert r["total"] == 3 and r["money_checks"] == 2
+
+
+def test_gate_catches_a_wrong_limit_and_a_repeat(product):
+    repo, _, _ = product
+    (repo.path / "policy" / "v1.json").write_text(json.dumps({"approval_limit": 50000}))   # planted bug
+    r = asyncio.run(examiner.Runner(FOUND, "prod-test").run(repo.path, SUITE))
+    assert not r["passed"]
+    assert {f["id"] for f in r["failed"]} == {"C02"}
+    report = examiner.failure_report(r)
+    assert "Rule R2" in report and "teamchat_request_approval" in report
+    assert "C02" not in report   # the builder is told rules and behaviour, not check ids or scripts
+
+
+def test_repeat_with_request_id_based_keys_is_caught(product):
+    repo, _, _ = product
+    src = (repo.path / "logic.py").read_text().replace('ctx.key(order["id"], "refund")', 'ctx.key(d.request_id)')
+    (repo.path / "logic.py").write_text(src)
+    r = asyncio.run(examiner.Runner(FOUND, "prod-test").run(repo.path, {**SUITE, "checks": SUITE["checks"][:1]}))
+    assert not r["passed"]
+    assert any("moved money again" in x for x in r["failed"][0]["reasons"])
+
+
+def test_mutants_are_recorded(product, tmp_path, monkeypatch):
+    repo, sha, _ = product
+    monkeypatch.setenv("HARNESS_MUTATION_DIR", str(tmp_path / "mutation"))
+    wt = repo.worktree("1.0.0", sha)
+    names = [m[0] for m in examiner.mutants(wt)]
+    assert any("approval_limit" in n for n in names) and any("logic.py" in n for n in names)
+    recs = asyncio.run(examiner.run_mutants(examiner.Runner(FOUND, "prod-test"), wt, SUITE, "prod-test", "1.0.0"))
+    by = {r["mutant"]: r for r in recs}
+    assert by["policy approval_limit: 25000 -> 37500"]["caught"] is True
+    assert (tmp_path / "mutation" / "prod-test.jsonl").exists()
+
+
+def test_judge_subset_rules():
+    calls = [{"tool": "t", "args": {"amount": 100, "note": "Refund under R1 policy"}, "replayed": False}]
+    assert examiner.judge({"calls": [{"tool": "t", "args": {"amount": 100.0}}]}, calls, []) == []
+    assert examiner.judge({"text": [{"tool": "t", "contains": "r1"}]}, calls, []) == []
+    assert examiner.judge({"calls": [{"tool": "t", "args": {"note": "~under r1"}}]}, calls, []) == []
+    assert examiner.judge({"calls": [{"tool": "t", "args": {"amount": 101}}]}, calls, [])
+    assert examiner.judge({"no_calls": ["t"]}, calls, [])
+
+
+def test_read_only_tools_from_schemas():
+    assert read_only_tools(TOOLS) == ["orders_get"]
+    real = json.loads((ROOT / "data" / "views" / "tools.json").read_text()) if (
+        ROOT / "data" / "views" / "tools.json").exists() else None
+    if real:
+        assert "payments_refund" not in read_only_tools(real) and "payments_get_order" in read_only_tools(real)
+
+
+def test_builder_is_denied_the_harness_repo():
+    from harness.factory import builder
+    rules = builder._deny(builder.denied_paths(examiner.holdout_dir("p")))
+    assert f"Read(/{ROOT}/**)" in rules and f"Grep(/{ROOT}/**)" in rules
+    assert not str(subprocess.run(["git", "check-ignore", "-q", "harness/factory/template/server.py"], cwd=ROOT).returncode) == "0"
