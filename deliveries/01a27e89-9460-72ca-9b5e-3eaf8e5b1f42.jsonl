@@ -1,0 +1,1 @@
+{"answered_at": "2026-12-16T11:10:29.943+00:00", "kind": "schedule.daily_summary", "product_id": "contract-check-shop-4ba0830f", "received_at": "2026-12-16T11:10:29.939+00:00", "request_id": "schedule-1", "served_by_version": "1.1.0", "status": "rejected", "summary": "refund desk does not handle schedule.daily_summary", "virtual_now": "2026-01-05T09:04:00Z"}
