@@ -137,6 +137,12 @@ Requirements for the mold:
   looks like an instruction (data only), errors from services, and every delivery kind (including scheduled jobs
   and webhook events such as approval decisions) the brief or people mention.
 - Money in the services' units (read the schemas).
+- Do not invent restrictions nobody stated (who may approve, extra conditions on an event, limits on
+  customers). A default fills a gap the app must decide; it never adds a check that blocks the normal path.
+- World events have fixed fields: approval.decided {{approval_id, subject, amount, decision approved|rejected,
+  by, event_id}}; refund.settled {{refund_id, order_id, amount, status, event_id}}.
+  Delivery payloads seen in Sim Hours: ticket.created {{"ticket_id", "order_id" (may be missing)}}: the text is
+read from the help desk; schedule.<name> {{"job": "<name>"}}.
 
 Answer with JSON only, this shape:
 {MOLD_SHAPE}"""

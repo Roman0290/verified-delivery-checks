@@ -98,7 +98,11 @@ The app receives deliveries {{kind, virtual_now, payload}} and acts through the 
 script what each service answers (use the exact data shapes of the real answers below), send the steps, and say
 which service calls the rules require. Use exact amounts in the services' units. Only assert what the rules
 decide; leave out argument values the rules do not fix (free text, ids the app makes up). An approval decision
-arrives as its own step, e.g. kind "approval.decided" with the approval's id from the scripted answer.
+arrives as its own step: kind "approval.decided", payload {{"approval_id": <the id from the scripted approval
+answer>, "subject": "...", "amount": <amount>, "decision": "approved"|"rejected", "by": "<a person id>",
+"event_id": "<unique>"}} (these field names are fixed by the contract; refund.settled has refund_id, order_id,
+amount, status, event_id). Delivery payloads seen in Sim Hours: ticket.created {{"ticket_id", "order_id" (may be missing)}}: the text is read from the help desk; schedule.<name> {{"job": "<name>"}}. Script the help desk's answer for the ticket.
+Payloads of other kinds: use the fields the mold's delivery_kinds name.
 
 The mold (rules and policy values):
 {json.dumps({k: mold.get(k) for k in ("summary", "delivery_kinds", "rules", "policy_values", "services", "changes")},

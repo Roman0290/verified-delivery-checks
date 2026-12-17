@@ -23,7 +23,7 @@ from starlette.responses import JSONResponse
 
 from .config import Settings, settings as default_settings
 from .frontdoor import FrontDoor, FrontDoorError
-from .signing import SimHoursAuthMiddleware
+from .signing import SignatureError, SimHoursAuthMiddleware, verify_signature
 
 log = logging.getLogger("harness")
 
@@ -61,6 +61,29 @@ def build_app(settings: Settings = default_settings):
     async def deliver(product_id: str, request_id: str, kind: str, virtual_now: str,
                       payload: dict[str, Any]) -> dict[str, Any]:
         return await run(door.deliver(product_id, request_id, kind, virtual_now, payload))
+
+    @mcp.custom_route("/webhooks/{run_id}", methods=["POST"])
+    async def world_webhook(request: Request) -> JSONResponse:
+        """World events (approval.decided, refund.settled) for a run's app, signed with world.webhook_secret.
+        The release's webhook_url points here when HARNESS_PUBLIC_URL is set. Answers 2xx within 10 s:
+        the event is passed to the live version (which answers fast or defers); a repeat webhook-id gets the
+        first answer from the traffic channel."""
+        run_id = request.path_params["run_id"]
+        body = await request.body()
+        secret = door.webhook_secret(run_id)
+        if secret is None:
+            return JSONResponse({"error": "unknown run"}, status_code=404)
+        try:
+            webhook_id = verify_signature(secret, {k.lower(): v for k, v in request.headers.items()}, body,
+                                          settings.signature_tolerance_s)
+        except SignatureError as e:
+            return JSONResponse({"error": "unauthorized", "detail": str(e)}, status_code=401)
+        try:
+            event = __import__("json").loads(body)
+            out = await door.webhook(run_id, webhook_id, event)
+        except FrontDoorError as e:
+            return JSONResponse({"error": e.code, "detail": str(e)}, status_code=503)
+        return JSONResponse({"ok": True, **{k: out.get(k) for k in ("status", "served_by_version")}})
 
     @mcp.custom_route("/health", methods=["GET"])
     async def health(_: Request) -> JSONResponse:

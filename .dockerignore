@@ -1,0 +1,14 @@
+.venv
+.git
+data
+.env
+.pytest_cache
+**/__pycache__
+ledger
+deliveries
+conversations
+transcripts
+gates
+mutation
+.claude
+CLAUDE.md

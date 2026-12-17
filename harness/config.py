@@ -42,6 +42,10 @@ class Settings:
     # A webhook-timestamp further than this many seconds from now is refused (contract: 5 minutes).
     signature_tolerance_s: int = field(default_factory=lambda: int(os.environ.get("SIGNATURE_TOLERANCE_S", "300")))
 
+    # HTTPS transport: the public https base address of this harness, for the release's webhook_url
+    # (world webhooks to /webhooks/<run_id>). Over the relay webhooks arrive as relay items instead.
+    public_url: str = field(default_factory=lambda: os.environ.get("HARNESS_PUBLIC_URL", "").rstrip("/"))
+
     port: int = field(default_factory=lambda: int(os.environ.get("PORT", "8000")))
     data_dir: Path = field(default_factory=lambda: Path(os.environ.get("HARNESS_DATA_DIR", ROOT / "data")))
     deliveries_dir: Path = field(default_factory=lambda: Path(os.environ.get("HARNESS_DELIVERIES_DIR", ROOT / "deliveries")))

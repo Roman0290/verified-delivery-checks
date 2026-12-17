@@ -95,17 +95,21 @@ class SimHoursAuthMiddleware:
     """
 
     def __init__(self, app, secret: str, tolerance_s: int, store: ResponseStore | None = None,
-                 open_paths: tuple[str, ...] = ("/health",), enabled: bool = True):
+                 open_paths: tuple[str, ...] = ("/health",), enabled: bool = True,
+                 own_auth_prefixes: tuple[str, ...] = ("/webhooks/",)):
         self.app = app
         self.secret = secret
         self.tolerance_s = tolerance_s
         self.store = store
         self.open_paths = open_paths
         self.enabled = enabled
+        # Routes that check their own signature with another secret (world webhooks: world.webhook_secret)
+        self.own_auth_prefixes = own_auth_prefixes
         self._locks: dict[str, asyncio.Lock] = {}
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
-        if scope["type"] != "http" or scope["path"] in self.open_paths:
+        if (scope["type"] != "http" or scope["path"] in self.open_paths
+                or scope["path"].startswith(self.own_auth_prefixes)):
             await self.app(scope, receive, send)
             return
 

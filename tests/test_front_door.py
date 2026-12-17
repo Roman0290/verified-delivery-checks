@@ -194,3 +194,22 @@ def test_a_new_run_reusing_an_order_id_gets_a_new_product(client, fake_world):
     a = client.call("deliver", {**req, "product_id": first["product_id"]})
     b = client.call("deliver", {**req, "product_id": second["product_id"]})
     assert a["request_id"] == b["request_id"] == "TK-1" and b["served_by_version"] == "1.0.0"
+
+
+def test_world_webhook_over_https_is_checked_with_the_runs_secret(client, server):
+    """POST /webhooks/<run_id>: signed with world.webhook_secret (not the front door's), passed to the live
+    version; a wrong signature is refused, an unknown run is 404, a repeat webhook-id gets the first answer."""
+    hook_secret = "whsec_d29ybGQtd2ViaG9vay1zZWNyZXQ="
+    order = {**_order("ord-hook"), "run_id": "run-hook", "world": {**WORLD, "webhook_secret": hook_secret}}
+    client.call("submit_order", order)
+    _wait_state(client, "ord-hook")
+    body = json.dumps({"type": "approval.decided", "timestamp": "2026-12-14T10:00:00Z",
+                       "data": {"approval_id": "ap_1", "decision": "approved"}}).encode()
+    url = f"{server['base']}/webhooks/run-hook"
+    h = {"Content-Type": "application/json", **sign(hook_secret, "evt_1", body)}
+    first = httpx.post(url, content=body, headers=h)
+    assert first.status_code == 200, first.text
+    assert httpx.post(url, content=body, headers=h).json() == first.json()
+    bad = {"Content-Type": "application/json", **sign(SECRET, "evt_2", body)}
+    assert httpx.post(url, content=body, headers=bad).status_code == 401
+    assert httpx.post(f"{server['base']}/webhooks/no-such-run", content=body, headers=h).status_code == 404

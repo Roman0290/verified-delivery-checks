@@ -77,6 +77,13 @@ class OrderPipeline:
             release["repo_url"] = self.settings.repo_url
         if re.fullmatch(r"[0-9a-f]{7,64}", commit or ""):
             release["commit_sha"] = commit
+        return self.with_webhook_url(release, product_id)
+
+    def with_webhook_url(self, release: dict, product_id: str) -> dict:
+        """Over HTTPS, world webhooks go to <public url>/webhooks/<run_id>. Left out over the relay."""
+        product = self.store.get_product(product_id)
+        if self.transport == "https" and self.settings.public_url and product:
+            release["webhook_url"] = f"{self.settings.public_url}/webhooks/{product['run_id']}"
         return release
 
     def _factory_client(self, order: dict) -> WorldClient:

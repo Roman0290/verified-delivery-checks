@@ -178,7 +178,7 @@ async def new_product(p: "OrderPipeline", order: dict, world: "WorldClient") -> 
     async with p.stage(order, "release", "deploying") as rec:
         repo.tag(version)
         pushed = await asyncio.to_thread(repo.push)
-        release = _release(repo, pid, version, commit, f"built by the harness; gate {gate['decision']}")
+        release = p.with_webhook_url(_release(repo, pid, version, commit, f"built by the harness; gate {gate['decision']}"), pid)
         await world.mark_build_complete(order["order_id"], release)
         rec["commit_sha"] = commit
         rec["note"] = f"mark_build_complete {version}; pushed to {pushed or 'no remote'}"

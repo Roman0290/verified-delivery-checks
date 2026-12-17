@@ -131,6 +131,15 @@ class FrontDoor:
         except DeliveryError as e:
             raise FrontDoorError("delivery_failed", str(e)) from e
 
+    def webhook_secret(self, run_id: str) -> str | None:
+        """world.webhook_secret of a run (from its order), to check world webhooks over HTTPS."""
+        product = self.store.product_for_run(run_id)
+        orders = self.store.orders_for_product(product["product_id"]) if product else []
+        if not orders:
+            return None
+        order = orders[0]
+        return json.loads(order.get("world_json") or "{}").get("webhook_secret") or None
+
     # ---- dispatch (relay) -------------------------------------------------------------------
     async def call_tool(self, name: str, args: dict[str, Any]) -> dict[str, Any]:
         tools = {"describe": self.describe, "submit_order": self.submit_order,

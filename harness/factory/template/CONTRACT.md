@@ -21,6 +21,22 @@ async def handle(d: Delivery, ctx: Context) -> dict:
   and world events that arrive as deliveries (`approval.decided`, `refund.settled`, …: `d.kind` is the
   event type and `d.payload` its data, with an `event_id`). An unknown kind returns `rejected`, never raises.
 
+## World events (Factory contract v1: these field names are fixed)
+
+| kind | payload |
+|---|---|
+| `approval.decided` | `approval_id`, `subject`, `amount`, `decision` (`approved` or `rejected`), `by`, `event_id` |
+| `refund.settled` | `refund_id`, `order_id`, `amount`, `status`, `event_id` |
+
+Deliveries seen in Sim Hours runs: `ticket.created` `{"ticket_id": "TK-131", "order_id": "HO-131"}` (the order id
+may be missing; read the ticket's text with the help desk tool), `schedule.<name>` `{"job": "<name>"}`
+(the job's date is `d.virtual_now`). Read every payload defensively: a field may be missing.
+
+Find the pending request by `approval_id` (the id the approval tool returned). The event comes from the world
+and is authentic: **do not check who decided (`by`) or re-validate its amount against your own record** unless
+mold.md names that exact rule with a person's words behind it. The same decision can arrive twice or before
+you stored the pending record (rule 3 below).
+
 ## The world (live services)
 
 `await ctx.world.call(tool, args, idempotency_key=ctx.key(...))`. The tools and their input schemas
