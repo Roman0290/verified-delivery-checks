@@ -208,6 +208,7 @@ def _port() -> int:
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", default=None)
+    ap.add_argument("--github", action="store_true", help="also create the product repo on GitHub (private)")
     args = ap.parse_args()
     out = Path(args.out or tempfile.mkdtemp(prefix="dry-run-"))
     out.mkdir(parents=True, exist_ok=True)
@@ -225,7 +226,12 @@ def main() -> None:
            "HARNESS_LEDGER_DIR": str(out / "ledger"), "HARNESS_CONVERSATIONS_DIR": str(out / "conversations"),
            "HARNESS_WORKDIR": str(out / "work"), "HARNESS_GATES_DIR": str(out / "gates"),
            "HARNESS_HOLDOUT_DIR": str(out / "data" / "holdout"), "HARNESS_MUTATION_DIR": str(out / "mutation"),
-           "HARNESS_TRANSCRIPTS_DIR": str(out / "transcripts")}
+           "HARNESS_TRANSCRIPTS_DIR": str(out / "transcripts"), "HARNESS_GITHUB_PRIVATE": "1"}
+    if args.github:   # the harness's GitHub identity from .env: the dry run's product repo is made private
+        for line in (ROOT / ".env").read_text().splitlines():
+            k, _, v = line.partition("=")
+            if k.strip() in ("GITHUB_TOKEN", "GITHUB_OWNER"):
+                env[k.strip()] = v.strip().strip("'\"")
     log = (out / "harness.log").open("w")
     proc = subprocess.Popen([sys.executable, "-m", "harness.server"], cwd=ROOT, env=env, stdout=log, stderr=log)
     try:

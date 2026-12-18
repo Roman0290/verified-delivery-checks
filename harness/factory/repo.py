@@ -178,6 +178,20 @@ class _GitHub:
             "Authorization": f"Bearer {token}", "Accept": "application/vnd.github+json",
             "X-GitHub-Api-Version": "2022-11-28"})
 
+    def _req(self, method: str, url: str, **kw) -> httpx.Response:
+        """One GitHub API call, retried on a dropped connection or a 5xx (seen from this network)."""
+        import time
+        for attempt in range(4):
+            try:
+                r = self.http.request(method, url, **kw)
+                if r.status_code < 500:
+                    return r
+            except httpx.TransportError:
+                if attempt == 3:
+                    raise
+            time.sleep(2 * (attempt + 1))
+        return r
+
     @classmethod
     def from_env(cls) -> "_GitHub | None":
         token, owner = os.environ.get("GITHUB_TOKEN"), os.environ.get("GITHUB_OWNER")
@@ -186,23 +200,24 @@ class _GitHub:
         return cls(token, owner, os.environ.get("GITHUB_OWNER_IS_ORG") == "1")
 
     def ensure_repo(self, name: str) -> str:
-        r = self.http.get(f"/repos/{self.owner}/{name}")
+        r = self._req("GET", f"/repos/{self.owner}/{name}")
         if r.status_code == 404:
             url = f"/orgs/{self.owner}/repos" if self.org else "/user/repos"
-            r = self.http.post(url, json={"name": name, "private": False, "has_issues": True,
+            private = os.environ.get("HARNESS_GITHUB_PRIVATE") == "1"   # dry runs; real runs are public for grading
+            r = self._req("POST", url, json={"name": name, "private": private, "has_issues": True,
                                           "description": "Built by the verified delivery harness"})
         r.raise_for_status()
         return r.json()["html_url"]
 
     def open_issue(self, repo: str, title: str, body: str) -> tuple[int, str]:
-        r = self.http.post(f"/repos/{self.owner}/{repo}/issues", json={"title": title, "body": body[:60000]})
+        r = self._req("POST", f"/repos/{self.owner}/{repo}/issues", json={"title": title, "body": body[:60000]})
         r.raise_for_status()
         j = r.json()
         return j["number"], j["html_url"]
 
     def close_issue(self, repo: str, number: int, comment: str) -> None:
-        self.http.post(f"/repos/{self.owner}/{repo}/issues/{number}/comments", json={"body": comment[:60000]})
-        self.http.patch(f"/repos/{self.owner}/{repo}/issues/{number}", json={"state": "closed"})
+        self._req("POST", f"/repos/{self.owner}/{repo}/issues/{number}/comments", json={"body": comment[:60000]})
+        self._req("PATCH", f"/repos/{self.owner}/{repo}/issues/{number}", json={"state": "closed"})
 
     def git_auth_args(self) -> list[str]:
         basic = base64.b64encode(f"x-access-token:{self.token}".encode()).decode()
