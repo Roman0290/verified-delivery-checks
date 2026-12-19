@@ -195,6 +195,15 @@ class Store:
         self._exec("INSERT OR IGNORE INTO webhook_responses VALUES (?,?,?)",
                    webhook_id, json.dumps(response), now_iso())
 
+    def payloads_for_client(self, product_id: str, limit: int = 60) -> list[dict]:
+        """Payloads of earlier runs' deliveries for the same client (product ids are <client>-<run hash>)."""
+        prefix = product_id.rsplit("-", 1)[0] + "-"
+        with self._lock:
+            rows = self._db.execute("SELECT payload_json FROM deliveries WHERE substr(product_id, 1, ?) = ? "
+                                    "AND product_id != ? AND kind = 'ticket.created' ORDER BY received_at LIMIT ?",
+                                    (len(prefix), prefix, product_id, limit)).fetchall()
+        return [json.loads(r["payload_json"]) for r in rows]
+
     def product_for_run(self, run_id: str) -> dict | None:
         """The product a run built (one product per run)."""
         return self._one("SELECT * FROM products WHERE run_id = ? ORDER BY created_at DESC LIMIT 1", run_id)

@@ -19,6 +19,7 @@ both are handled. A session id from initialize is sent on later calls and renewe
 from __future__ import annotations
 
 import asyncio
+import collections
 import hashlib
 import itertools
 import json
@@ -80,11 +81,58 @@ def idem_key(*parts: Any) -> str:
     return "hk-" + hashlib.sha256(raw.encode()).hexdigest()[:32]
 
 
+class LoadGate:
+    """Limits calls in flight: halved (down to 1) when a call times out, one more after each 5 good ones.
+
+    Larkspur run 1: with no limit, abandoned calls and their retries piled up and every later call timed
+    out until the shift ended. Waiters are served in order."""
+
+    def __init__(self, most: int):
+        self.most = self.limit = most
+        self.active = 0
+        self._good = 0
+        self._waiting: collections.deque[asyncio.Future] = collections.deque()
+
+    async def acquire(self) -> float:
+        """Wait for a free place. Returns the seconds waited."""
+        t0 = time.monotonic()
+        if self.active < self.limit and not self._waiting:
+            self.active += 1
+            return 0.0
+        fut = asyncio.get_running_loop().create_future()
+        self._waiting.append(fut)
+        try:
+            await fut
+        except asyncio.CancelledError:
+            if fut.done() and not fut.cancelled():   # the place was given to us as we were cancelled
+                self.active -= 1
+                self._wake()
+            raise
+        return time.monotonic() - t0
+
+    def release(self, slow: bool) -> None:
+        self.active -= 1
+        if slow:
+            self.limit, self._good = max(1, self.limit // 2), 0
+        else:
+            self._good += 1
+            if self._good >= 5 and self.limit < self.most:
+                self.limit, self._good = self.limit + 1, 0
+        self._wake()
+
+    def _wake(self) -> None:
+        while self._waiting and self.active < self.limit:
+            fut = self._waiting.popleft()
+            if not fut.done():
+                self.active += 1
+                fut.set_result(None)
+
+
 class WorldClient:
     def __init__(self, mcp_url: str, token: str, *, label: str, call_log: Path | None = None,
                  timeout_s: float = 30.0, retry_budget_s: float = 45.0, max_attempts: int = 6,
                  http: httpx.AsyncClient | None = None, require_keys: bool = True,
-                 read_tools: list[str] | tuple[str, ...] | set[str] = ()):
+                 read_tools: list[str] | tuple[str, ...] | set[str] = (), max_parallel: int | None = None):
         if not mcp_url or not token:
             raise ValueError("WorldClient needs mcp_url and token")
         self.url = mcp_url
@@ -93,6 +141,8 @@ class WorldClient:
         self.require_keys = require_keys      # False only for the relay, whose tools are not world services
         # A client's own read-only tools (from their schemas: no idempotency_key), on top of READ_TOOLS
         self.read_tools = frozenset(READ_TOOLS | set(read_tools))
+        # Set for product apps: at most this many calls in flight, fewer while the world is slow
+        self._gate = LoadGate(max_parallel) if max_parallel else None
         self.call_log = call_log              # data/world_calls/<run>.jsonl (git-ignored)
         self.retry_budget_s = retry_budget_s
         self.max_attempts = max_attempts
@@ -125,7 +175,11 @@ class WorldClient:
         attempt = 0
         while True:
             attempt += 1
+            if self._gate:
+                waited = await self._gate.acquire()
+                deadline += waited   # time in our own queue is not the world's failure
             t0 = time.monotonic()
+            slow = False
             try:
                 await self._ensure_initialized()
                 result = await self._rpc("tools/call", {"name": tool, "arguments": args})
@@ -136,11 +190,15 @@ class WorldClient:
                 err: WorldError = WorldError(f"{tool}: cannot connect: {e}", retryable=True, tool=tool,
                                              not_processed=True)
             except httpx.TimeoutException as e:
+                slow = True
                 err = WorldError(f"{tool}: timed out: {e}", retryable=True, tool=tool)
             except httpx.TransportError as e:
                 err = WorldError(f"{tool}: transport error: {e}", retryable=True, tool=tool)
             except WorldError as e:
                 err = e
+            finally:
+                if self._gate:
+                    self._gate.release(slow)
 
             retry = err.retryable and attempt < self.max_attempts
             if tool in NO_RETRY_AFTER_SEND and not err.not_processed:
@@ -340,7 +398,10 @@ def _unwrap_envelope(tool: str, value: Any) -> Any:
     """Sim Hours world tools answer {"ok", "data", "error", "grade"}; a service call's data is
     {"status": "ok"|"error", "replayed", "response", "tool"}. Return the response (or, for view and
     other plain tools, the data), and turn an error status into WorldToolError."""
-    if not (isinstance(value, dict) and "ok" in value and "data" in value and set(value) <= _ENVELOPE_KEYS):
+    # Recognised by its core keys, not by an exact key set: Sim Hours added "scoring" between Wednesday and
+    # Friday, the exact match then failed, and Larkspur run 1 saw no brief and no people.
+    if not (isinstance(value, dict) and "ok" in value and "data" in value
+            and (set(value) <= _ENVELOPE_KEYS or {"error", "grade"} & set(value))):
         return value
     if value.get("ok") is False or (value.get("error") and value.get("data") is None):
         msg = json.dumps(value.get("error"), default=str)

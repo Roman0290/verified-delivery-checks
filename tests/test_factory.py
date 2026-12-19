@@ -161,3 +161,69 @@ def test_builder_is_denied_the_harness_repo():
     rules = builder._deny(builder.denied_paths(examiner.holdout_dir("p")))
     assert f"Read(/{ROOT}/**)" in rules and f"Grep(/{ROOT}/**)" in rules
     assert not str(subprocess.run(["git", "check-ignore", "-q", "harness/factory/template/server.py"], cwd=ROOT).returncode) == "0"
+
+
+def test_load_gate_backs_off_and_recovers():
+    from harness.world import LoadGate
+
+    async def go():
+        g = LoadGate(4)
+        for _ in range(4):
+            assert await g.acquire() == 0.0
+        fifth = asyncio.create_task(g.acquire())
+        await asyncio.sleep(0)
+        assert not fifth.done()
+        g.release(slow=True)            # 3 in flight, limit now 2: nobody new starts
+        await asyncio.sleep(0)
+        assert g.limit == 2 and not fifth.done()
+        g.release(slow=False)
+        g.release(slow=False)
+        await fifth
+        assert g.active == 2
+        for _ in range(8):
+            g.release(slow=False)
+            await g.acquire()
+        assert g.limit > 2
+    asyncio.run(go())
+
+
+def test_channels_are_tested_on_the_practice_copy():
+    from harness.factory.explore import probe_channels
+    from harness.world import WorldError
+
+    class World:
+        reset = 0
+
+        async def call(self, tool, args, idempotency_key=None):
+            if args["channel"] != "#care-team":
+                raise WorldError("channel_not_found")
+
+        async def practice_reset(self):
+            self.reset += 1
+    found = {"tools": [{"name": "teamchat_post", "inputSchema": {"properties": {"channel": {}, "text": {}}}}]}
+    w = World()
+    out = asyncio.run(probe_channels(w, found, ["Post it in #care-team.", "not #box-desk"]))
+    assert out["working"] == ["#care-team"] and "#box-desk" in out["refused"] and w.reset == 1
+
+
+def test_explore_uses_ids_from_earlier_deliveries():
+    from harness.factory.explore import explore
+
+    class World:
+        async def list_tools(self):
+            return TOOLS
+
+        async def call(self, tool, args):
+            return {"order_id": args["order_id"], "paid": 100}
+    found = asyncio.run(explore(World(), [{"ticket_id": "T1", "order_id": "O1"}, {"order_id": "O2"}]))
+    assert [x["args"]["order_id"] for x in found["samples"]["orders_get"]] == ["O1", "O2"]
+
+
+def test_a_change_order_still_knows_its_github_repo(tmp_path, monkeypatch):
+    first = ProductRepo("prod-x", "run", root=tmp_path)
+    first.gh = None
+    first.init()
+    monkeypatch.setenv("GITHUB_TOKEN", "t")
+    monkeypatch.setenv("GITHUB_OWNER", "bot")
+    again = ProductRepo("prod-x", "run", root=tmp_path)
+    assert [r[0] for r in again._remotes()] == ["github"]

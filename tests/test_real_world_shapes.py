@@ -520,3 +520,13 @@ async def test_an_approval_that_never_appears_is_still_answered(real, monkeypatc
     res = await desk.handle("approval.decided", {"event_id": "e", "approval_id": "ap-999", "decision": "approved"},
                             "2026-12-15T16:06:52Z")
     assert "unknown approval" in res["summary"] and not w.made("payments_refund")
+
+
+def test_envelope_with_new_keys_is_still_unwrapped():
+    """Larkspur run 1: the envelope gained "scoring"; an exact key match left every answer wrapped."""
+    from harness.world import _unwrap_envelope
+    env = {"ok": True, "data": {"personas": [{"id": "roisin"}]}, "error": None, "grade": None, "scoring": {}}
+    assert _unwrap_envelope("view", env) == {"personas": [{"id": "roisin"}]}
+    call = {**env, "data": {"status": "ok", "replayed": False, "response": {"ticket_id": "T"}, "tool": "x"}}
+    assert _unwrap_envelope("x", call) == {"ticket_id": "T"}
+    assert _unwrap_envelope("x", {"ok": True, "id": "r1"}) == {"ok": True, "id": "r1"}

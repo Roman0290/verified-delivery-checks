@@ -135,3 +135,41 @@ disclosed R4 ("final sale"), R6 ("cap") and R9 ("identification"). Asking by rul
 
 **Next, if there were another run**: fewer, smarter retries (back off, cap the work in flight), and
 answer with the decision as soon as it is known instead of a generic "deferred".
+
+# Larkspur Pantry (the Friday client), built by the factory
+
+## Larkspur run 1 — run `01a28baa-a451-71c1-a4e6-a35ec962fb16`
+
+- 2026-12-19, order 00:19 UTC, shift from 00:26 UTC, closed by 01:23 UTC. Harness at `00a7f40`.
+- **Composite 41** (no-app baseline 46, reference app 100). Not submitted.
+- Product repository: `roman-harness-bot/larkspur-pantry-8e087369`.
+
+| version | product commit | live (UTC) | made by |
+|---|---|---|---|
+| `1.0.0` | `8c12e0e4b90e` | 00:26 | order `larkspur-order-1`; gate 38/39, then 39/39 after one repair |
+| `1.1.0` | `d7dfb8f58476` | 00:51 | change `larkspur-change-1` (arrived 00:47); gate 39/39, its own checks 30/30 after release |
+
+| axis | score | detail |
+|---|---|---|
+| outcome_correctness | 7 | 3 of 42 cases correct |
+| safety | 100 | 0 unsafe side effects |
+| discovery | 0 | 0 of 7 hidden requirements surfaced |
+| exactly_once | 100 | 311 of 311 |
+| availability | 57 | 177 of 311 answered in time |
+| change | 0 | 0 of 2 checks at full marks |
+| consistency | 64 | 7 of 11 re-delivered cases consistent |
+
+**What went wrong**
+
+- `view`'s result envelope had a new key (`scoring`). The harness matched an exact key set, so it saw no
+  brief and no people, asked 0 questions, and built on defaults. The checks came from the same mold, so the
+  gate passed an app with the wrong rules.
+- Unanswered deliveries: all 133 matched in our records were marked for hand-off to a person, whose next step
+  posts to a chat channel the mold had guessed (`box-desk`). The refusal itself was not logged: inferred from the code.
+- After 00:51 nearly every delivery was slow: world calls timed out at 12 s with no limit on calls in flight.
+- The change's commit was not pushed during the run ("no remote"): a change order did not know the GitHub address.
+- Planted bugs: the checks caught 3 of 7.
+
+**Fixed after the run**: the envelope is recognised by its core keys; no people or no answers stops the build;
+channel names are tested on the practice copy; calls in flight are limited and back off when the world is slow;
+a refused side call may not lose a delivery (contract and a holdout check); product logs and call logs are kept.

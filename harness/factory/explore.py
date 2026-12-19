@@ -27,13 +27,18 @@ NOT_FOR_APPS = CONTROL_TOOLS | {"view"}
 MAX_CALLS = 40
 
 
-async def explore(world: WorldClient) -> dict:
-    """{"tools": [...product tools...], "read_tools": [...], "samples": {name: [{args, answer}]}}"""
+async def explore(world: WorldClient, seeds: list[dict] | None = None) -> dict:
+    """{"tools": [...product tools...], "read_tools": [...], "samples": {name: [{args, answer}]}}
+
+    seeds: payloads of deliveries seen in earlier runs for this client. Their ids (a ticket, an order) are
+    tried on the practice copy, so the builder sees real record shapes; many tools list nothing by themselves."""
     tools = [t for t in await world.list_tools() if t.get("name") not in NOT_FOR_APPS]
     reads = [n for n in read_only_tools(tools) if n not in NOT_FOR_APPS]
     by_name = {t["name"]: t for t in tools}
     samples: dict[str, list[dict]] = {}
     ids: dict[str, list[str]] = {}
+    for seed in seeds or []:
+        _harvest(seed, ids)
     calls = 0
 
     async def call(name: str, args: dict) -> Any:
@@ -55,7 +60,8 @@ async def explore(world: WorldClient) -> dict:
             schema = by_name[name].get("inputSchema") or {}
             props = schema.get("properties") or {}
             required = list(schema.get("required") or [])
-            if len(samples.get(name, [])) >= 2:
+            tried = samples.get(name, [])
+            if sum("answer" in x for x in tried) >= 3 or len(tried) >= 5:
                 continue
             if not required:
                 if name not in samples:
@@ -63,7 +69,7 @@ async def explore(world: WorldClient) -> dict:
                 continue
             args = {}
             for r in required:
-                v = _value_for(r, props.get(r) or {}, ids, name)
+                v = _value_for(r, props.get(r) or {}, ids, name, len(tried))
                 if v is None:
                     break
                 args[r] = v
@@ -88,7 +94,32 @@ def _harvest(value: Any, ids: dict[str, list[str]], parent: str = "") -> None:
             _harvest(v, ids, parent)
 
 
-def _value_for(arg: str, schema: dict, ids: dict[str, list[str]], tool: str):
+async def probe_channels(world: WorldClient, found: dict, texts: list[str]) -> dict:
+    """Which team chat channels exist: post to every #channel the client named, on the practice copy, then
+    reset it. Larkspur run 1 posted to a guessed channel and lost 133 deliveries."""
+    tool = next((t["name"] for t in found["tools"] if {"channel", "text"} <= set(
+        (t.get("inputSchema") or {}).get("properties") or {})), None)
+    names = sorted({m.rstrip("-") for x in texts for m in re.findall(r"(?<![\w&/])#([a-z][a-z0-9_-]{2,40})", x or "", re.I)})
+    out: dict[str, Any] = {"tool": tool, "working": [], "refused": {}}
+    if not tool or not names:
+        return out
+    for name in names[:12]:
+        for form in (f"#{name}", name):
+            try:
+                await world.call(tool, {"channel": form, "text": "Practice check: does this channel exist?"},
+                                 idempotency_key=f"probe-{form}")
+                out["working"].append(form)
+                break
+            except (WorldError, ValueError) as e:
+                out["refused"][form] = str(e)[:300]
+    try:
+        await world.practice_reset()
+    except WorldError as e:
+        log.warning("practice_reset after the channel check failed: %s", e)
+    return out
+
+
+def _value_for(arg: str, schema: dict, ids: dict[str, list[str]], tool: str, nth: int = 0):
     if "enum" in schema:
         return schema["enum"][0]
     if schema.get("type") == "integer":
@@ -100,7 +131,7 @@ def _value_for(arg: str, schema: dict, ids: dict[str, list[str]], tool: str):
     if not cands and arg in ("id", "slug", "name"):
         prefix = tool.split("_")[0]
         cands = next((v for k, v in ids.items() if k.startswith(prefix)), None)
-    return cands[0] if cands else None
+    return cands[nth] if cands and nth < len(cands) else None
 
 
 def scaffold(repo: ProductRepo, found: dict) -> None:
@@ -116,6 +147,7 @@ def scaffold(repo: ProductRepo, found: dict) -> None:
     (repo.path / "appkit" / "world.py").write_text(_standalone_world())
     write_json(repo.path / "context" / "tools.json", found.get("tools", []))
     write_json(repo.path / "context" / "read_tools.json", found.get("read_tools", []))
+    write_json(repo.path / "context" / "channels.json", found.get("channels") or {"working": [], "refused": {}})
     for name, items in (found.get("samples") or {}).items():
         write_json(repo.path / "context" / "samples" / f"{name}.json", items)
 

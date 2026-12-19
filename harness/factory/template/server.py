@@ -20,6 +20,7 @@ import json
 import logging
 import os
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 import uvicorn
 from starlette.applications import Starlette
@@ -47,9 +48,10 @@ async def _startup() -> None:
     global world, state, policies
     read_tools = [t for t in os.environ.get("WORLD_READ_TOOLS", "").split(",") if t]
     world = WorldClient(os.environ["WORLD_MCP_URL"], os.environ["WORLD_APP_TOKEN"], label=f"app-{VERSION}",
-                        timeout_s=float(os.environ.get("APP_CALL_TIMEOUT_S", "12")),
+                        timeout_s=float(os.environ.get("APP_CALL_TIMEOUT_S", "25")),
                         retry_budget_s=float(os.environ.get("APP_RETRY_BUDGET_S", "90")),
-                        read_tools=read_tools)
+                        read_tools=read_tools, max_parallel=int(os.environ.get("APP_MAX_PARALLEL", "4")),
+                        call_log=Path(os.environ["APP_CALL_LOG"]) if os.environ.get("APP_CALL_LOG") else None)
     state = State(os.environ.get("APP_STATE_DB", "state.db"))
     policies = Policies(json.loads(os.environ.get("APP_POLICY_SCHEDULE") or "[]"))
 

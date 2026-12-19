@@ -22,9 +22,9 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from ..config import ROOT
-from ..discovery import HALDEN_QUESTIONS, MAX_QUESTIONS, run_discovery
+from ..discovery import HALDEN_QUESTIONS, MAX_QUESTIONS, _people, run_discovery
 from . import builder, examiner, models
-from .explore import explore, save_found, scaffold
+from .explore import explore, probe_channels, save_found, scaffold
 from .mold import change_mold, follow_up_questions, questions, write_mold
 from .repo import ProductRepo
 
@@ -73,7 +73,10 @@ async def new_product(p: "OrderPipeline", order: dict, world: "WorldClient") -> 
 
     async with p.stage(order, "explore", "discovering") as rec:
         view = await world.view()
-        found = await explore(world)
+        if not _people(view):   # never build on guesses: fail while the clock is still frozen
+            raise RuntimeError(f"the world's view lists no people to ask (keys: {sorted(view) if isinstance(view, dict) else type(view).__name__})")
+        seeds = p.store.payloads_for_client(pid)
+        found = await explore(world, seeds)
         save_found(fdir / "found.json", found)
         save_found(fdir / "view.json", view)
         rec["note"] = (f"{len(found['tools'])} product tools, {len(found['read_tools'])} read-only, "
@@ -113,6 +116,15 @@ async def new_product(p: "OrderPipeline", order: dict, world: "WorldClient") -> 
                     disc["asked"] += more["asked"]
                 rec["note"] = f"round 2: {len(fq)} follow-ups written; {disc['asked']} asked in all"
     save_found(fdir / "discovery.json", disc)
+    if not disc["answers"] or not any(a.get("answer") for a in disc["answers"]):
+        raise RuntimeError("discovery got no answers: not building on guesses")
+
+    async with p.stage(order, "probe_channels", "discovering") as rec:
+        texts = [str(a.get("answer") or "") for a in disc["answers"]]
+        texts.append(str(((view or {}).get("scenario") or {}).get("instruction_md") or ""))
+        found["channels"] = await probe_channels(world, found, texts)
+        save_found(fdir / "found.json", found)
+        rec["note"] = f"working {found['channels']['working']}; refused {list(found['channels']['refused'])}"
 
     async with p.stage(order, "analyse", "building", harness=models.HARNESS, model=models.route("analyse")) as rec:
         repo.init()
@@ -365,6 +377,7 @@ def _app_env(p: "OrderPipeline", order: dict, found: dict, code_dir: Path) -> di
     return {"WORLD_MCP_URL": world.get("mcp_url", ""), "WORLD_APP_TOKEN": world.get("app_token", ""),
             "WORLD_READ_TOOLS": ",".join(found.get("read_tools", [])), "RUN_ID": order["run_id"],
             "APP_STATE_DB": str(p.settings.data_dir / "apps" / f"{order['product_id']}.db"),
+            "APP_CALL_LOG": str(p.settings.data_dir / "apps" / f"{order['product_id']}-calls.jsonl"),
             "APP_POLICY_SCHEDULE": json.dumps(schedule or [{"from": None, "file": "policy/v1.json"}])}
 
 

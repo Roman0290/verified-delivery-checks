@@ -57,7 +57,9 @@ class ProductRepo:
         self.path = (root or workdir()) / "products" / product_id
         self.versions_dir = (root or workdir()) / "products" / f"{product_id}-v"
         self.gh = _GitHub.from_env()
-        self.html_url: str | None = None
+        # Known without asking once the repo exists: a change order makes a new ProductRepo and never calls init()
+        self.html_url: str | None = (f"https://github.com/{self.gh.owner}/{product_id}"
+                                     if self.gh and (self.path / ".git").exists() else None)
 
     # ---- git ------------------------------------------------------------------------------
     def git(self, *args: str, check: bool = True, cwd: Path | None = None) -> str:

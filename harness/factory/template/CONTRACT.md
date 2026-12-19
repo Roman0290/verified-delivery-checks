@@ -67,7 +67,13 @@ retries the whole delivery with backoff), catch the others and decide.
    Never `datetime.now()`.
 7. **Money in the world's units** (read the schema: often integer cents). Compute in integers.
 8. **Do the simple thing in code.** Arithmetic, dates and rule order are code. Do not call any model.
-9. Keep it fast: a delivery should usually finish in a few world calls.
+9. Keep it fast: a delivery should usually finish in a few world calls. Hundreds arrive in a shift and
+   the services can take seconds per call, so read only what the decision needs.
+10. **One failed side call never loses the delivery.** If a team chat post, a note or a merge is refused,
+   still do the rest (the reply, the status, the hand-off) and return a result that says what failed.
+   `handle` must not raise for a refused call.
+11. Channel names come from policy, and only names listed as working in `context/channels.json` or given
+   by the client's people exist. Posting to any other channel fails.
 
 ## Tests
 

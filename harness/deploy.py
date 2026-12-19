@@ -53,10 +53,16 @@ class Deployer:
             argv = [sys.executable, "server.py"]
         else:
             argv = [sys.executable, "-m", app_module]
-        proc = subprocess.Popen(
-            argv, cwd=cwd or ROOT, env=proc_env,
-            stdout=subprocess.DEVNULL, stderr=None,
-        )
+        err = None
+        if cwd is not None and (env or {}).get("APP_STATE_DB"):   # a built product's log, next to its state
+            log_path = Path(env["APP_STATE_DB"]).parent / f"{product_id}-{version}.log"
+            log_path.parent.mkdir(parents=True, exist_ok=True)
+            err = log_path.open("ab")
+        try:
+            proc = subprocess.Popen(argv, cwd=cwd or ROOT, env=proc_env, stdout=subprocess.DEVNULL, stderr=err)
+        finally:
+            if err is not None:
+                err.close()
         rv = RunningVersion(product_id, version, f"http://127.0.0.1:{port}", proc)
         self.running[(product_id, version)] = rv
         if not await self.wait_healthy(rv, health_timeout_s):

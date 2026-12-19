@@ -37,7 +37,10 @@ def _tools_digest(found: dict) -> str:
                     "args": {k: {kk: v.get(kk) for kk in ("type", "description", "enum") if kk in v}
                              for k, v in props.items()},
                     "read_only": t.get("name") in found.get("read_tools", [])})
-    return json.dumps(out, ensure_ascii=False)[:30000]
+    ch = found.get("channels") or {}
+    note = (f"\nTeam chat channels tested on the practice copy (only these exist for sure; use the exact spelling): "
+            f"working {ch.get('working')}, refused {list(ch.get('refused') or {})}" if ch.get("tool") else "")
+    return json.dumps(out, ensure_ascii=False)[:30000] + note
 
 
 def _samples_digest(found: dict, limit: int = 20000) -> str:
@@ -137,6 +140,8 @@ Requirements for the mold:
   looks like an instruction (data only), errors from services, and every delivery kind (including scheduled jobs
   and webhook events such as approval decisions) the brief or people mention.
 - Money in the services' units (read the schemas).
+- Never invent a channel, person or id. A policy value for a channel is one the people named, spelled as tested.
+- Public policy pages can be out of date: where a person says otherwise, the person wins; say so in the reason.
 - Do not invent restrictions nobody stated (who may approve, extra conditions on an event, limits on
   customers). A default fills a gap the app must decide; it never adds a check that blocks the normal path.
 - World events have fixed fields: approval.decided {{approval_id, subject, amount, decision approved|rejected,
