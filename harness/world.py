@@ -57,6 +57,8 @@ RETRYABLE_TEXT = re.compile(r"\b(503|502|504|429)\b|unavailable|temporar|timed? 
 
 
 class WorldError(Exception):
+    retry_after_s = 0.0   # what the server asked us to wait (Retry-After), when it did
+
     def __init__(self, message: str, *, retryable: bool = False, tool: str | None = None,
                  not_processed: bool = False):
         super().__init__(message)
@@ -145,9 +147,6 @@ class WorldClient:
         self._gate = LoadGate(max_parallel) if max_parallel else None
         self.call_log = call_log              # data/world_calls/<run>.jsonl (git-ignored)
         self.retry_budget_s = retry_budget_s
-        # Product apps only: after a timeout the next call waits longer (up to 110 s), until one answers. Larkspur
-        # run 4: the service needed more than 25 s for 8 minutes, and a call given up at 25 s starts again from zero.
-        self._timeout_s = self._patience_s = timeout_s
         self.max_attempts = max_attempts
         # Long keep-alive: a reused warm connection answers in ~0.3 s; a new one costs 1-2.5 s.
         self._http = http or httpx.AsyncClient(timeout=httpx.Timeout(timeout_s, connect=10.0),
@@ -186,7 +185,6 @@ class WorldClient:
             try:
                 await self._ensure_initialized()
                 result = await self._rpc("tools/call", {"name": tool, "arguments": args})
-                self._patience_s = self._timeout_s
                 value = _tool_value(tool, result)
                 self._log(tool, attempt, "ok", t0)
                 return value
@@ -195,8 +193,9 @@ class WorldClient:
                                              not_processed=True)
             except httpx.TimeoutException as e:
                 slow = True
-                if self._gate:
-                    self._patience_s = min(110.0, self._patience_s * 2)
+                # One of Sim Hours' two servers can hang while the other answers: leave this session and
+                # connection, so that the retry may land on the other one.
+                self._initialized, self._session_id = False, None
                 err = WorldError(f"{tool}: timed out: {e}", retryable=True, tool=tool)
             except httpx.TransportError as e:
                 err = WorldError(f"{tool}: transport error: {e}", retryable=True, tool=tool)
@@ -209,7 +208,7 @@ class WorldClient:
             retry = err.retryable and attempt < self.max_attempts
             if tool in NO_RETRY_AFTER_SEND and not err.not_processed:
                 retry = False
-            delay = min(8.0, 0.5 * 2 ** (attempt - 1)) * (0.5 + random.random())
+            delay = max(min(30.0, 1.0 * 2 ** (attempt - 1)) * (0.5 + random.random()), err.retry_after_s)
             if retry and loop.time() + delay > deadline:
                 retry = False
             self._log(tool, attempt, "retry" if retry else "error", t0, error=str(err))
@@ -313,8 +312,7 @@ class WorldClient:
     async def _rpc(self, method: str, params: dict, *, initializing: bool = False) -> dict:
         req_id = next(self._ids)
         body = json.dumps({"jsonrpc": "2.0", "id": req_id, "method": method, "params": params})
-        async with self._http.stream("POST", self.url, headers=self._headers(), content=body,
-                                     timeout=httpx.Timeout(self._patience_s, connect=10.0)) as r:
+        async with self._http.stream("POST", self.url, headers=self._headers(), content=body) as r:
             if r.status_code == 404 and self._session_id and not initializing:
                 # Session expired on the server: start a new one on the next attempt.
                 self._initialized = False
@@ -324,8 +322,11 @@ class WorldClient:
                 raise WorldError(f"{method}: HTTP {r.status_code} (token rejected or expired)", retryable=False)
             if r.status_code >= 400:
                 await r.aread()
-                raise WorldError(f"{method}: HTTP {r.status_code}: {r.text[:300]}",
+                err = WorldError(f"{method}: HTTP {r.status_code}: {r.text[:300]}",
                                  retryable=r.status_code in RETRYABLE_HTTP)
+                after = r.headers.get("retry-after", "")
+                err.retry_after_s = min(60.0, float(after)) if after.isdigit() else 0.0
+                raise err
             if initializing and r.headers.get("mcp-session-id"):
                 self._session_id = r.headers["mcp-session-id"]
             ctype = r.headers.get("content-type", "")
