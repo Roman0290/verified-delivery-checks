@@ -13,6 +13,7 @@ the score (debriefs: `evidence/debriefs/`), and what was learned. Runs that did 
 | Larkspur 2 `01a28c0c` | 2026-12-19 02:05 | `604cd07` | none | the world's server was frozen; nothing was built |
 | Larkspur 3 `01a28cf2` | 2026-12-19 06:17 | `5548900` | 70 | record shapes misread; change order failed on a usage limit |
 | Larkspur 4 `01a28de2` | 2026-12-19 10:39 | `939e4ac` | 57 | 11 of 11 tickets answered in time were right; 195 of 301 deliveries were not answered in time |
+| Larkspur 5 `01a28f10` | 2026-12-19 16:09 | `343013a` | 55 | change built and live; the world was slow, then down: the app could act on 6 of the 40 LK tickets, all 6 right |
 
 **Wednesday's client, Halden Trail** (interim): the product is hand-written. 5 runs were allowed (raised from 3 on
 2026-12-16) and one submission. **Submitted: run 3, composite 93, commit `abd8aa5` (git tag `run3-final`).**
@@ -259,3 +260,40 @@ expected outcomes there are ours, written from the answers and the debrief, not 
 **Fixed after the run**: 40 minutes of retries; a new session after a timeout; growing waits that respect
 `Retry-After`; 18 s kept for the reply to travel; questions that got an answer in an earlier run are asked again, and
 a repeated answer is followed by a shorter question. The waits are tested in code, not yet in a live outage.
+
+## Contract check — run `01a28ef2-9a10-724e-a7c8-42191c167b4d` (rehearsal, not graded)
+
+- 2026-12-19, order 15:36 UTC. Harness at `8605a22`. Composite 88: outcome 4 of 4, change 2 of 2, safety 50
+  (2 unsafe side effects, "against rule"). The first contract check had 50.
+- The app followed the change order before it arrived: a question kept from an earlier run quoted that run's change
+  order, and the mold took it as a rule. Such questions are no longer asked again (`c11751a`).
+- The debrief does not say what was unsafe. Two causes are possible: those early posts, or a reply saying "we have
+  refunded" while the refund was pending. Both were changed (`c11751a`, `343013a`); neither is proven to be the cause.
+
+## Larkspur run 5 — run `01a28f10-c6bf-74c9-8e59-410b6ec8650d`
+
+- 2026-12-19, order 16:09 UTC, released 16:21 UTC, change live 16:46 UTC, closed by 17:08 UTC. Harness at `343013a`.
+- **Composite 55** (no-app baseline 46, reference app 100). Run 3 stays the best.
+- Product repository: `roman-harness-bot/larkspur-pantry-f595547b`. `1.0.0` from product commit `ea9bf3dba131`, gate 39/39
+  at the first try, 2 of 9 planted bugs caught. `1.1.0` from `30f1adc19530`, gate 39/39, 3.5 minutes after the change
+  was first worked on. `report_change_live` failed for 15 minutes.
+
+| axis | score | detail |
+|---|---|---|
+| outcome_correctness | 17 | 7 of 42 cases correct |
+| safety | 100 | 0 unsafe side effects |
+| discovery | 86 | 6 of 7 hidden requirements surfaced |
+| exactly_once | 100 | 304 of 304 |
+| availability | 71 | 215 of 304 answered in time |
+| change | 0 | 0 of 2 checks at full marks |
+| consistency | 0 | 0 of 4 re-delivered cases consistent |
+
+**What happened** (`evidence/larkspur-run5-calls.txt`)
+
+- The world's calls took 2 s at release, 20 s and more ten minutes later, and from 16:39 to 17:01 UTC none of the
+  app's calls succeeded. The site itself refused connections at 17:03 UTC.
+- The app completed an action on 6 of the 40 LK tickets, and all 6 were graded correct. For the other 34 it had
+  answered "deferred" or nothing, and it never got to act. This run does not show how those would have gone.
+- Our part: when calls had to wait, the app served them in order of arrival, so it read many tickets and finished few.
+
+**Fixed after the run**: the oldest ticket's calls go first. Tested in code only.

@@ -8,6 +8,7 @@ Costs are what the Claude Code CLI reported per call (`total_cost_usd`). Time is
 | product | build USD | build stages s | accepted changes | USD per accepted change | deliveries | USD per delivery |
 |---|---|---|---|---|---|---|
 | contract-check-shop-4ba0830f | 0.0000 | 94 | 1 of 1 | 0.0000 | 1 | 0.0000 |
+| contract-check-shop-de673d80 | 1.6881 | 1634 | 0 of 1 | none | 3 | 0.6718 |
 | halden-trail-00da3e7e | 0.0000 | 49 | 1 of 1 | 0.0000 | 34 | 0.0000 |
 | halden-trail-a6909da1 | 0.0000 | 387 | 1 of 1 | 0.0000 | 72 | 0.0000 |
 | halden-trail-e703de39 | 0.0000 | 407 | 1 of 1 | 0.0000 | 65 | 0.0000 |
@@ -15,9 +16,10 @@ Costs are what the Claude Code CLI reported per call (`total_cost_usd`). Time is
 | larkspur-pantry-62566a91 | 2.0312 | 1111 | 0 of 1 | none | 318 | 0.0064 |
 | larkspur-pantry-8e087369 | 2.0070 | 742 | 1 of 1 | 1.4072 | 178 | 0.0192 |
 | larkspur-pantry-9237f05d | 2.7445 | 1235 | 0 of 0 | none | 204 | 0.0135 |
+| larkspur-pantry-f595547b | 2.4065 | 1092 | 0 of 1 | none | 283 | 0.0137 |
 
 Stage seconds are added up; stages that ran side by side (examine, implement) count twice. The Halden and
-contract-check products are hand-written, so their model cost is 0.
+first contract-check products are hand-written, so their model cost is 0.
 
 ## check-client-name-c68cadec
 
@@ -87,6 +89,50 @@ Run `01a27e89-9460-72ca-9b5e-3eaf8e5b1f42`. Source: `ledger/contract-check-shop-
 | version | deliveries | handled | deferred | rejected |
 |---|---|---|---|---|
 | 1.1.0 | 1 | 0 | 0 | 1 |
+
+## contract-check-shop-de673d80
+
+Run `01a28ef2-9a10-724e-a7c8-42191c167b4d`. Source: `ledger/contract-check-shop-de673d80.jsonl`, `deliveries/01a28ef2-9a10-724e-a7c8-42191c167b4d.jsonl`.
+
+### Per stage
+
+| order | stage | harness | model | runs | tokens in | tokens out | cost USD | time s |
+|---|---|---|---|---|---|---|---|---|
+| check-order-1 | explore | none | none | 1 | 0 | 0 | 0.0000 | 3.2 |
+| check-order-1 | plan_questions | claude-code | sonnet | 1 | 2928 | 1947 | 0.0312 | 13.5 |
+| check-order-1 | discover | none | none | 1 | 0 | 0 | 0.0000 | 103.8 |
+| check-order-1 | follow_up | claude-code | sonnet | 1 | 4464 | 1900 | 0.0369 | 66.4 |
+| check-order-1 | probe_channels | none | none | 1 | 0 | 0 | 0.0000 | 0.0 |
+| check-order-1 | analyse | claude-code | sonnet | 1 | 9038 | 7650 | 0.1126 | 65.1 |
+| check-order-1 | plan | none | none | 1 | 0 | 0 | 0.0000 | 0.9 |
+| check-order-1 | implement | claude-code | sonnet | 1 | 314475 | 27350 | 0.5549 | 176.8 |
+| check-order-1 | examine | claude-code | opus | 1 | 7776 | 29195 | 0.6461 | 204.7 |
+| check-order-1 | evaluate | none | none | 2 | 0 | 0 | 0.0000 | 356.3 |
+| check-order-1 | repair | claude-code | sonnet | 1 | 236623 | 6839 | 0.3064 | 49.6 |
+| check-order-1 | app_token | none | none | 1 | 0 | 0 | 0.0000 | 6.4 |
+| check-order-1 | deploy | none | none | 1 | 0 | 0 | 0.0000 | 0.3 |
+| check-order-1 | release | none | none | 1 | 0 | 0 | 0.0000 | 13.6 |
+| check-order-1 | mutation | none | none | 1 | 0 | 0 | 0.0000 | 573.3 |
+| check-change-1 | analyse_change | claude-code | sonnet | 1 | 6043 | 4210 | 0.0663 | 24.1 |
+| check-change-1 | examine_change | claude-code | opus | 1 | 8182 | 9782 | 0.2611 | 70.1 |
+| check-change-1 | evaluate | none | none | 1 | 0 | 0 | 0.0000 | 173.4 |
+| check-change-1 | deploy | none | none | 1 | 0 | 0 | 0.0000 | 0.3 |
+| check-change-1 | report_live | none | none | 1 | 0 | 0 | 0.0000 | 4.1 |
+
+### Per order (the first build, then each accepted change)
+
+| order | stages | cost USD | stage time s | outcome |
+|---|---|---|---|---|
+| check-order-1 | 16 | 1.6881 | 1633.7 | ok |
+| check-change-1 | 5 | 0.3274 | 271.9 | failed: report_live |
+
+### Per delivery
+
+3 deliveries served, 0 of them world events. Build and change cost spread over them: 2.0155 / 3 = **0.6718 USD per delivery**.
+
+| version | deliveries | handled | deferred | rejected |
+|---|---|---|---|---|
+| 1.0.0 | 3 | 0 | 3 | 0 |
 
 ## halden-trail-00da3e7e
 
@@ -332,6 +378,51 @@ Run `01a28de2-b3c2-71e4-af7f-eedf408f9a3a`. Source: `ledger/larkspur-pantry-9237
 | version | deliveries | handled | deferred | rejected |
 |---|---|---|---|---|
 | 1.0.0 | 204 | 25 | 179 | 0 |
+
+## larkspur-pantry-f595547b
+
+Run `01a28f10-c6bf-74c9-8e59-410b6ec8650d`. Source: `ledger/larkspur-pantry-f595547b.jsonl`, `deliveries/01a28f10-c6bf-74c9-8e59-410b6ec8650d.jsonl`.
+
+### Per stage
+
+| order | stage | harness | model | runs | tokens in | tokens out | cost USD | time s |
+|---|---|---|---|---|---|---|---|---|
+| larkspur-order-1 | explore | none | none | 1 | 0 | 0 | 0.0000 | 23.6 |
+| larkspur-order-1 | plan_questions | claude-code | sonnet | 1 | 4610 | 3159 | 0.0500 | 25.5 |
+| larkspur-order-1 | discover | none | none | 1 | 0 | 0 | 0.0000 | 66.8 |
+| larkspur-order-1 | follow_up | claude-code | sonnet | 1 | 7687 | 2586 | 0.0566 | 42.1 |
+| larkspur-order-1 | probe_channels | none | none | 1 | 0 | 0 | 0.0000 | 1.9 |
+| larkspur-order-1 | analyse | claude-code | sonnet | 1 | 20790 | 14678 | 0.2299 | 99.9 |
+| larkspur-order-1 | plan | none | none | 1 | 0 | 0 | 0.0000 | 1.2 |
+| larkspur-order-1 | examine | claude-code | opus | 1 | 19839 | 43292 | 1.0245 | 292.4 |
+| larkspur-order-1 | implement | claude-code | sonnet | 1 | 664088 | 54966 | 1.0454 | 327.5 |
+| larkspur-order-1 | evaluate | none | none | 1 | 0 | 0 | 0.0000 | 47.2 |
+| larkspur-order-1 | app_token | none | none | 1 | 0 | 0 | 0.0000 | 55.6 |
+| larkspur-order-1 | deploy | none | none | 1 | 0 | 0 | 0.0000 | 0.3 |
+| larkspur-order-1 | release | none | none | 1 | 0 | 0 | 0.0000 | 12.6 |
+| larkspur-order-1 | mutation | none | none | 1 | 0 | 0 | 0.0000 | 95.6 |
+| larkspur-change-1 | analyse_change | claude-code | sonnet | 1 | 9670 | 10446 | 0.1431 | 74.3 |
+| larkspur-change-1 | implement_change | claude-code | sonnet | 1 | 547390 | 16995 | 0.5196 | 116.2 |
+| larkspur-change-1 | evaluate | none | none | 1 | 0 | 0 | 0.0000 | 17.4 |
+| larkspur-change-1 | deploy | none | none | 1 | 0 | 0 | 0.0000 | 0.3 |
+| larkspur-change-1 | examine_change | claude-code | opus | 1 | 21553 | 31143 | 0.7953 | 212.3 |
+| larkspur-change-1 | report_live | none | none | 1 | 0 | 0 | 0.0000 | 914.4 |
+
+### Per order (the first build, then each accepted change)
+
+| order | stages | cost USD | stage time s | outcome |
+|---|---|---|---|---|
+| larkspur-order-1 | 14 | 2.4065 | 1092.1 | ok |
+| larkspur-change-1 | 6 | 1.4580 | 1334.9 | failed: report_live |
+
+### Per delivery
+
+283 deliveries served, 1 of them world events. Build and change cost spread over them: 3.8645 / 283 = **0.0137 USD per delivery**. The product's message reader is billed apart and not included (docs/routing-changes.md).
+
+| version | deliveries | handled | deferred | rejected |
+|---|---|---|---|---|
+| 1.0.0 | 156 | 3 | 153 | 0 |
+| 1.1.0 | 127 | 0 | 127 | 0 |
 
 ## Routing changes
 

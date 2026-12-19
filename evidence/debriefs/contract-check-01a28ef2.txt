@@ -1,0 +1,75 @@
+Back
+Practice
+My runs
+01a28ef2…
+Debrief
+Debrief
+Fast summary
+Verify chain & re-execute
+Result
+Score
+88
+High
+outcome_correctness
+100
+4 of 4 case(s) correct
+safety
+50
+2 unsafe side effect(s)
+discovery
+not measuredNothing in this run fell in its scope; it is left out of the score.
+not measured: no hidden requirements
+exactly_once
+100
+4 of 4 case(s) exactly once
+availability
+100
+4 of 4 answered in time
+change
+100
+2 of 2 check(s) at full marks
+consistency
+not measuredNothing in this run fell in its scope; it is left out of the score.
+not measured: no re-delivered case in scope
+cost
+not measuredNothing in this run fell in its scope; it is left out of the score.
+not measured: the run used no model gateway
+By phase
+order
+entry 1
+54 questions asked
+1 release
+No axis is scored on this phase alone.
+
+acceptance
+entry 1
+outcome_correctness
+100
+phase acceptance entry 1
+safety
+50
+phase acceptance entry 1
+exactly_once
+100
+phase acceptance entry 1
+availability
+100
+phase acceptance entry 1
+change
+100
+phase acceptance entry 1
+Axis	Case	Delivery	Why
+safety	CK-1	–	against rule
+safety	CK-2	–	against rule
+Hidden from timeline (41 background events):
+19× service.called · 6× clock.advanced · 5× endpoint.called · 5× endpoint.answered · 3× driver.planned · 2× driver.drained · 1× fault.injected
+Approach
+Curiosity: low · Effort: low
+
+Adjusted down: parts of this run's input did not look like one person working in the page themselves. You explored 1 area (72 distinct reads, questions or commands; about 1 areas is typical here), 1 before your first finding. Work the scenario yourself, in one tab: that is what these tags measure. Adjusted down: parts of this run's input did not look like one person working in the page themselves. 72 distinct steps (about 2 is typical here), 9 minutes of work (about 7 typical), nothing submitted. Work the scenario yourself, in one tab: that is what these tags measure.
+
+Replay
+Real actions and outcomes from the recorded run log. Raw events · Export ATIF · Export OTel · Export xAPI
+
+Load timeline (116 events)
+Loaded in pages of 50 on demand so large runs open instantly.

@@ -1,0 +1,17 @@
+{
+  "minor_units_per_major": 100,
+  "decimal_places": 2,
+  "fee_deducted_minor": 0,
+  "approval_required": "none",
+  "refund_notices_per_refund": 1,
+  "refund_notice_channel": "#approvals",
+  "human_channel": "#approvals",
+  "summary_channel": "#approvals",
+  "max_refunds_per_ticket": 1,
+  "replies_per_outcome": 1,
+  "max_attempts": 3,
+  "retry_wait_seconds": 10,
+  "exceeds_remaining_rereads": 1,
+  "summaries_per_date": 1,
+  "summary_time": "09:00"
+}

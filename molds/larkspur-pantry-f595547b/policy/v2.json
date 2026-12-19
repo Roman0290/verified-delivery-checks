@@ -1,0 +1,36 @@
+{
+  "timezone": "Europe/Dublin",
+  "currency": "EUR",
+  "delivery_days": [
+    "tue",
+    "thu",
+    "sat"
+  ],
+  "cutoff_tue": "sun 18:00",
+  "cutoff_thu": "tue 12:00",
+  "cutoff_sat": "thu 18:00",
+  "week_format": "YYYY-Www",
+  "max_skips": 0,
+  "max_pause_weeks": 0,
+  "max_swaps": 0,
+  "no_limit_marker": 0,
+  "complaint_window_days": 7,
+  "missing_item_remedy": "card_refund",
+  "spoiled_item_remedy": "card_refund",
+  "spoiled_requires_photo": "yes",
+  "refund_approval_threshold": 30000,
+  "missing_item_approval_over": 2000,
+  "office_customer_prefix": "office-",
+  "office_change_approval_amount": 0,
+  "money_channel": "accounts",
+  "office_channel": "office-orders",
+  "approval_order": [
+    "office-orders",
+    "accounts"
+  ],
+  "reply_signature": "The Larkspur Pantry team",
+  "reply_language": "en",
+  "reply_max_words": 120,
+  "max_attempts": 3,
+  "packing_report_due": "mon 09:00"
+}

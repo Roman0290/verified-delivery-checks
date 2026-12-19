@@ -187,6 +187,33 @@ def test_load_gate_backs_off_and_recovers():
     asyncio.run(go())
 
 
+def test_the_oldest_ticket_is_finished_first_when_calls_must_wait():
+    from harness.world import LoadGate
+
+    async def go():
+        g, done = LoadGate(1), []
+
+        async def ticket(name):
+            for _ in range(3):
+                await g.acquire()
+                await asyncio.sleep(0)
+                g.release(slow=False)
+            done.append(name)
+        g.most = 1
+        await asyncio.gather(*(asyncio.create_task(ticket(n)) for n in "abcd"))
+        assert done == ["a", "b", "c", "d"] and g.active == 0
+
+        assert await g.acquire() == 0.0   # a waiter that gives up is skipped, not counted
+        gone, stays = asyncio.create_task(g.acquire()), asyncio.create_task(g.acquire())
+        await asyncio.sleep(0)
+        gone.cancel()
+        await asyncio.sleep(0)
+        g.release(slow=False)
+        await stays
+        assert g.active == 1
+    asyncio.run(go())
+
+
 def test_channels_are_tested_on_the_practice_copy():
     from harness.factory.explore import probe_channels
     from harness.world import WorldError

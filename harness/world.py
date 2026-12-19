@@ -19,14 +19,15 @@ both are handled. A session id from initialize is sent on later calls and renewe
 from __future__ import annotations
 
 import asyncio
-import collections
 import hashlib
+import heapq
 import itertools
 import json
 import logging
 import random
 import re
 import time
+from contextvars import ContextVar
 from pathlib import Path
 from typing import Any
 
@@ -83,26 +84,35 @@ def idem_key(*parts: Any) -> str:
     return "hk-" + hashlib.sha256(raw.encode()).hexdigest()[:32]
 
 
+# Which piece of work (one ticket, for the app) a call belongs to: numbered at its first call, oldest first.
+_TURN: ContextVar[int | None] = ContextVar("turn", default=None)
+_TURNS = itertools.count(1)
+
+
 class LoadGate:
     """Limits calls in flight: halved (down to 1) when a call times out, one more after each 5 good ones.
 
     Larkspur run 1: with no limit, abandoned calls and their retries piled up and every later call timed
-    out until the shift ended. Waiters are served in order."""
+    out until the shift ended. The oldest ticket's calls go first: in run 5 the world was slow, and the app read
+    many tickets while it finished few."""
 
     def __init__(self, most: int):
         self.most = self.limit = most
         self.active = 0
         self._good = 0
-        self._waiting: collections.deque[asyncio.Future] = collections.deque()
+        self._waiting: list[tuple[int, int, asyncio.Future]] = []   # heap: turn, order of arrival
+        self._arrivals = itertools.count()
 
     async def acquire(self) -> float:
         """Wait for a free place. Returns the seconds waited."""
         t0 = time.monotonic()
+        if _TURN.get() is None:
+            _TURN.set(next(_TURNS))
         if self.active < self.limit and not self._waiting:
             self.active += 1
             return 0.0
         fut = asyncio.get_running_loop().create_future()
-        self._waiting.append(fut)
+        heapq.heappush(self._waiting, (_TURN.get(), next(self._arrivals), fut))
         try:
             await fut
         except asyncio.CancelledError:
@@ -124,7 +134,7 @@ class LoadGate:
 
     def _wake(self) -> None:
         while self._waiting and self.active < self.limit:
-            fut = self._waiting.popleft()
+            fut = heapq.heappop(self._waiting)[2]
             if not fut.done():
                 self.active += 1
                 fut.set_result(None)

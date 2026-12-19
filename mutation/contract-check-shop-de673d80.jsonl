@@ -1,0 +1,5 @@
+{"at": "2026-12-19T15:52:53.381+00:00", "caught": true, "caught_by": ["C01", "C02", "C04", "C05", "C06", "C07", "C08", "C10", "C11", "C12"], "checks": 39, "mutant": "policy minor_units_per_major: 100 -> 150", "product_id": "contract-check-shop-de673d80", "version": "1.0.0"}
+{"at": "2026-12-19T15:54:23.315+00:00", "caught": false, "caught_by": [], "checks": 39, "mutant": "policy decimal_places: 2 -> 3", "product_id": "contract-check-shop-de673d80", "version": "1.0.0"}
+{"at": "2026-12-19T15:56:29.386+00:00", "caught": false, "caught_by": [], "checks": 39, "mutant": "policy max_attempts: 3 -> 4", "product_id": "contract-check-shop-de673d80", "version": "1.0.0"}
+{"at": "2026-12-19T15:58:32.196+00:00", "caught": false, "caught_by": [], "checks": 39, "mutant": "policy retry_wait_seconds: 10 -> 15", "product_id": "contract-check-shop-de673d80", "version": "1.0.0"}
+{"at": "2026-12-19T16:00:01.420+00:00", "caught": true, "caught_by": ["C21"], "checks": 39, "mutant": "logic.py line 297: '<=' -> '<'", "product_id": "contract-check-shop-de673d80", "version": "1.0.0"}

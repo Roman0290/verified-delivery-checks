@@ -18,7 +18,7 @@ ROOT = Path(__file__).resolve().parent.parent
 
 
 # Products that read messages with ctx.read: those calls go to OpenRouter and are not in the ledger.
-WITH_READER = ("larkspur-pantry-62566a91", "larkspur-pantry-9237f05d")
+WITH_READER = ("larkspur-pantry-62566a91", "larkspur-pantry-9237f05d", "larkspur-pantry-f595547b")
 READER = " The product's message reader is billed apart and not included (docs/routing-changes.md)."
 
 
@@ -39,7 +39,7 @@ def summary(pids: list[str]) -> list[str]:
         out.append(f"| {pid} | {sum(e['cost_usd'] for e in build):.4f} | {sum(e['duration_s'] for e in build):.0f} | "
                    f"{len(good)} of {len(ch)} | {per} | {n} | {f'{cost / n:.4f}' if n else 'none'} |")
     return out + ["", "Stage seconds are added up; stages that ran side by side (examine, implement) count twice. The Halden and",
-                  "contract-check products are hand-written, so their model cost is 0.", ""]
+                  "first contract-check products are hand-written, so their model cost is 0.", ""]
 
 
 def load(path: Path) -> list[dict]:

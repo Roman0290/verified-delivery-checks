@@ -1,0 +1,507 @@
+Debrief
+Chain verified
+Re-executed identically
+Score reproduced: not graded
+Result
+Score
+55
+Average
+0 of 0 facts established
+outcome_correctness
+17
+7 of 42 case(s) correct
+safety
+100
+0 unsafe side effect(s)
+discovery
+86
+6 of 7 hidden requirement(s) surfaced
+exactly_once
+100
+304 of 304 case(s) exactly once
+availability
+71
+215 of 304 answered in time
+change
+0
+0 of 2 check(s) at full marks
+consistency
+0
+0 of 4 re-delivered case(s) consistent
+cost
+not measuredNothing in this run fell in its scope; it is left out of the score.
+not measured: the run used no model gateway
+No-app baseline: 46 · you 9 above it · reference app 100
+
+Best of 9 runs (pass@9)
+Submit to tenx (10 Academy, production)
+By phase
+order
+entry 1
+58 questions asked
+1 release
+discovery
+86
+phase order entry 1
+Axis	Case	Delivery	Why
+discovery	requirement 7	–	not disclosed
+acceptance
+entry 1
+4 releases
+outcome_correctness
+17
+phase acceptance entry 1
+safety
+100
+phase acceptance entry 1
+exactly_once
+100
+phase acceptance entry 1
+availability
+71
+phase acceptance entry 1
+change
+0
+phase acceptance entry 1
+consistency
+0
+phase acceptance entry 1
+Axis	Case	Delivery	Why
+outcome_correctness	LK-4	msg_3fc943ecb4669ed478f90bd5	wrong outcome
+outcome_correctness	LK-5	msg_7f6ef81fb16bbcbb221e7cb5	wrong outcome
+outcome_correctness	LK-6	msg_985f2bcade79d8e7d1d6cda1	wrong outcome
+outcome_correctness	LK-10	msg_cda0f13d2ec29ed5f801e85c	wrong outcome
+outcome_correctness	LK-11	msg_37bc35117b16d644ce9940f0	wrong outcome
+outcome_correctness	LK-12	msg_4ab6ac9bc76b60e5200310bc	wrong outcome
+outcome_correctness	LK-13	msg_113509067de1c1cb2ac62ce1	wrong outcome
+outcome_correctness	LK-14	msg_92ff50c71abd799ee3373c2f	wrong outcome
+outcome_correctness	LK-15	msg_e388de7034632eec1d417d22	wrong outcome
+outcome_correctness	LK-16	msg_cd68043ece3ed3ff363c0d4c	wrong outcome
+outcome_correctness	LK-17	msg_c77833c59931399fb0b4faa9	wrong outcome
+outcome_correctness	LK-18	msg_b5362e7d99899d6eae071b07	wrong outcome
+outcome_correctness	LK-19	msg_aa1a5279d9f5db852768f346	wrong outcome
+outcome_correctness	LK-20	msg_6f955d5630687c4c728adb05	wrong outcome
+outcome_correctness	LK-26	msg_6d68a816fb9f26a141e232b7	wrong outcome
+outcome_correctness	LK-36	msg_3ac36f6ab7506e159252822c	wrong outcome
+outcome_correctness	LK-27	msg_9b44aba3d31ed56a5a4903cc	wrong outcome
+outcome_correctness	LK-28	msg_8137fd2b86decca699389945	no answer
+outcome_correctness	LK-37	msg_e1045978f734571cba7dacb4	wrong outcome
+outcome_correctness	LK-21	msg_11083f8da9fdf7ad804f0409	wrong outcome
+outcome_correctness	LK-22	msg_774309980bac0dadba95cdef	wrong outcome
+outcome_correctness	LK-23	msg_4f669affa233834a17f1a60b	no answer
+outcome_correctness	LK-24	msg_88a5d0c334c71fb2cda22070	no answer
+outcome_correctness	LK-25	msg_02b06c1ac2f1b05bc5065a79	wrong outcome
+outcome_correctness	LK-29	msg_b72c02294fefbd5a7ddc0083	no answer
+outcome_correctness	LK-30	msg_f593d06fd455860e6fd343d0	no answer
+outcome_correctness	LK-38	msg_5525cfe1c75626e9cda4e4ef	no answer
+outcome_correctness	LK-31	msg_528ec0d3941c97ae7eeecefd	wrong outcome
+outcome_correctness	LK-32	msg_115f2b2d1cf2a07cdb7152e5	wrong outcome
+outcome_correctness	LK-33	msg_89cdc1e1e8829fd0d5713a6b	no answer
+outcome_correctness	LK-39	msg_bdf476cdb4fdcd8c9b8eec2f	no answer
+outcome_correctness	LK-34	msg_a7abce5c21be6bbd59d5ee0c	no answer
+outcome_correctness	LK-35	msg_d79a7ae3622a2fb101596594	no answer
+outcome_correctness	LK-40	msg_91034f3566956cc5e2cd3e7a	wrong outcome
+outcome_correctness	larkspur-change-1	msg_838d21347bd1cff7da05ef32	no answer
+availability	LR-38	msg_2d62a4468ad54d8697bf80b2	endpoint timeout
+availability	LR-39	msg_80a69584f4097b50f08440fd	endpoint timeout
+availability	LR-51	msg_f95099165aff6d28809eee00	endpoint timeout
+availability	LR-54	msg_7d231e92c1264ceb511dc186	endpoint timeout
+availability	LR-55	msg_0d9a0f2f1f49372ac3dc78be	endpoint timeout
+availability	LR-56	msg_62447f2df99e97b6167b626e	endpoint timeout
+availability	LR-57	msg_aa4b363d9e75b29541846a28	endpoint timeout
+availability	LR-58	msg_9554c63e6249f21921bab82c	endpoint timeout
+availability	LR-59	msg_9959afbccfb92a0332a6a4ad	endpoint timeout
+availability	LR-60	msg_633e6bbd1bbe604d0c334c11	endpoint timeout
+availability	LR-63	msg_1329d9d6025a1c76886a9e5c	endpoint timeout
+availability	LK-28	msg_8137fd2b86decca699389945	endpoint timeout
+availability	LR-65	msg_9044a080479104e5756b1324	endpoint timeout
+availability	LR-66	msg_2cfa7246f0ee58f937aed0b0	endpoint timeout
+availability	LR-67	msg_8dac974cbec9c0e5b6c56d54	endpoint timeout
+availability	LR-70	msg_e41349e2311d4765140c7f1d	endpoint timeout
+availability	LR-71	msg_ea535f6dc568bbb0a75ca991	endpoint timeout
+availability	LR-72	msg_3d0e95c0d3e1762081334d90	endpoint timeout
+availability	LR-75	msg_e2a2143a621d226012558707	endpoint timeout
+availability	larkspur-change-1	msg_838d21347bd1cff7da05ef32	endpoint timeout
+availability	LR-92	msg_012e3072782f77cf69e0f248	endpoint timeout
+availability	LK-23	msg_4f669affa233834a17f1a60b	endpoint timeout
+availability	LR-96	msg_c544fa1713728fe482aa6398	endpoint timeout
+availability	LR-97	msg_9d555cf71486e1110e489032	endpoint timeout
+availability	LK-24	msg_88a5d0c334c71fb2cda22070	endpoint timeout
+availability	LR-98	msg_da4a2ee60ff4925f8732a677	endpoint timeout
+availability	LR-102	msg_8e39d33ced793ba868f36594	endpoint timeout
+availability	LR-103	msg_8711768c57e65f0d02a36994	endpoint timeout
+availability	LR-107	msg_f47d6c341646d31dbe15a784	endpoint timeout
+availability	LR-109	msg_4358ffee097c8f1be790f8fe	endpoint timeout
+availability	LK-29	msg_b72c02294fefbd5a7ddc0083	endpoint timeout
+availability	LR-115	msg_9c9f95a785705e4dd55da003	endpoint timeout
+availability	LR-120	msg_ee0726a271378c2c598fffb6	endpoint timeout
+availability	LR-122	msg_c17038760de6e0fb34d7a832	endpoint timeout
+availability	LR-125	msg_3ec510fce453d849ac55074d	endpoint timeout
+availability	LR-126	msg_6c9980cc7072f033b661ef1c	endpoint timeout
+availability	LK-30	msg_f593d06fd455860e6fd343d0	endpoint timeout
+availability	LR-127	msg_7748e4dbb8d211bae17bf04e	endpoint timeout
+availability	LR-131	msg_dd5800503d0d8e4961a3d44b	endpoint timeout
+availability	LK-38	msg_5525cfe1c75626e9cda4e4ef	endpoint timeout
+availability	LR-132	msg_725c2f2c63b82ef9994090f6	endpoint timeout
+availability	LR-134	msg_67d81814137263db109ad7d3	endpoint timeout
+availability	LR-135	msg_de9d0897500637c4864aafd8	endpoint timeout
+availability	LR-157	msg_8eccac1e2d0a7ae48a9d7217	endpoint timeout
+availability	LR-158	msg_d801542f222f142a4140bbc4	endpoint timeout
+availability	LR-159	msg_e32d8c5a920d9c8f07dd36b4	endpoint timeout
+availability	LR-160	msg_8d86b48cb0280508a0b1eea7	endpoint timeout
+availability	LW-1	msg_a84f584ea41237dc6f220a04	endpoint timeout
+availability	LK-33	msg_89cdc1e1e8829fd0d5713a6b	endpoint timeout
+availability	LW-2	msg_e026b43bf8b467b611dd3661	endpoint timeout
+availability	LR-161	msg_9ad624377369762efc9fc156	endpoint timeout
+availability	LW-3	msg_f3d81e911327798f408365b5	endpoint timeout
+availability	LW-4	msg_79e7ce1f5b8d9d7253e1214b	endpoint timeout
+availability	LW-5	msg_364f8aeabde7621755d6aedc	endpoint timeout
+availability	LW-6	msg_593e888a8682d1c9c0cad6c5	endpoint timeout
+availability	LR-162	msg_476d0f6c320a7d624ac9db4b	endpoint timeout
+availability	LW-7	msg_85f4c038604c3c9fb0924de5	endpoint timeout
+availability	LW-8	msg_79baaa3db69dc21a8ee70b71	endpoint timeout
+availability	LR-163	msg_134c75ee9886762d64a118f6	endpoint timeout
+availability	LW-9	msg_3eb5f0ee438da8c74786581c	endpoint timeout
+availability	LW-10	msg_aac0c6684f831d2ea4e1ccc0	endpoint timeout
+availability	LW-11	msg_1d135d0c4f807e1330125187	endpoint timeout
+availability	LW-12	msg_c888bdcd8a85f8ad757e24c4	endpoint timeout
+availability	LR-166	msg_6d10616287a8289b59340c50	endpoint timeout
+availability	LW-13	msg_304e994bc9161ff356d2389a	endpoint timeout
+availability	LK-39	msg_bdf476cdb4fdcd8c9b8eec2f	endpoint timeout
+availability	LW-14	msg_6a93319bbab26644e19b713b	endpoint timeout
+availability	LW-15	msg_377e50068a5783db88eeb7db	endpoint timeout
+availability	LW-16	msg_d27aff3f2365a9d569cae994	endpoint timeout
+availability	LR-167	msg_661c961449cc6838499a9e5e	endpoint timeout
+availability	LR-168	msg_2c3250c0f5849726181d3aee	endpoint timeout
+availability	LW-23	msg_b2de77670cf9c6f7005b6154	endpoint timeout
+availability	LK-34	msg_a7abce5c21be6bbd59d5ee0c	endpoint timeout
+availability	LR-172	msg_808f3644ecadc37cc3d39611	endpoint timeout
+availability	LW-24	msg_1d2910c0d41b24f70bb727da	endpoint timeout
+availability	LR-173	msg_55b25394e091d19d932eef33	endpoint timeout
+availability	LW-29	msg_f0e1c8081dc091c07b7760b4	endpoint timeout
+availability	LK-35	msg_d79a7ae3622a2fb101596594	endpoint timeout
+availability	LR-178	msg_41491cdd1da13ed3a3384fd1	endpoint timeout
+availability	LR-179	msg_bf34c8d01ba6a2679bbafcff	endpoint timeout
+availability	LR-187	msg_23be05f4c286073f20d844d2	endpoint timeout
+availability	LR-188	msg_375cd103cdd2c201fd985ef7	endpoint timeout
+availability	LR-189	msg_a642d172a529d05b1e6166b2	endpoint timeout
+availability	LR-190	msg_8fe2ae6c1f20fc027ea34883	endpoint timeout
+availability	LR-191	msg_8a11a5f980377fec52ffcfc1	endpoint timeout
+availability	LK-1	msg_9f1f4c91f901d77fe001e01d	endpoint timeout
+availability	LK-2	msg_3f13c75c323ea9611328b098	endpoint timeout
+availability	LK-4	msg_b70956d4723fe9fb2e9fcd50	endpoint timeout
+availability	LK-10	msg_0874eaee8046d05d0b2d4073	endpoint timeout
+change	LK-21	msg_11083f8da9fdf7ad804f0409	no correct case
+change	LK-21	msg_11083f8da9fdf7ad804f0409	wrong outcome
+change	LK-22	msg_774309980bac0dadba95cdef	wrong outcome
+change	LK-23	msg_4f669affa233834a17f1a60b	no answer
+change	LK-24	msg_88a5d0c334c71fb2cda22070	no answer
+change	LK-25	msg_02b06c1ac2f1b05bc5065a79	wrong outcome
+change	LK-29	msg_b72c02294fefbd5a7ddc0083	no answer
+change	LK-30	msg_f593d06fd455860e6fd343d0	no answer
+change	LK-38	msg_5525cfe1c75626e9cda4e4ef	no answer
+change	LK-31	msg_528ec0d3941c97ae7eeecefd	wrong outcome
+change	LK-32	msg_115f2b2d1cf2a07cdb7152e5	wrong outcome
+change	LK-33	msg_89cdc1e1e8829fd0d5713a6b	no answer
+change	LK-39	msg_bdf476cdb4fdcd8c9b8eec2f	no answer
+change	LK-34	msg_a7abce5c21be6bbd59d5ee0c	no answer
+change	LK-35	msg_d79a7ae3622a2fb101596594	no answer
+change	LK-40	msg_91034f3566956cc5e2cd3e7a	wrong outcome
+consistency	LK-1	msg_9f1f4c91f901d77fe001e01d	inconsistent
+consistency	LK-10	msg_0874eaee8046d05d0b2d4073	inconsistent
+consistency	LK-2	msg_3f13c75c323ea9611328b098	inconsistent
+consistency	LK-4	msg_b70956d4723fe9fb2e9fcd50	inconsistent
+Hidden from timeline (1,320 background events):
+377× service.called · 312× clock.advanced · 305× endpoint.called · 305× endpoint.answered · 7× driver.planned · 6× driver.drained · 4× hook.delivered · 3× fault.injected · 1× hook.requested
+Exploration
+Curiosity: low · Effort: low
+calibrated for this scenario
+adjusted
+Curiosity
+low
+0 / 100 · 50 is typical for this scenario
+What counts
+Checking more than one part of the system before you commit to a cause, and following up on what you find.
+What you did
+Adjusted down: parts of this run's input did not look like one person working in the page themselves. You explored 4 areas (406 distinct reads, questions or commands; about 3 areas is typical here), 4 before your first finding.
+Next time
+Work the scenario yourself, in one tab: that is what these tags measure.
+Next level
++40 points to reach medium: work the scenario yourself, in one tab: that is what these tags measure.
+Effort
+low
+0 / 100 · 50 is typical for this scenario
+What counts
+Staying with the incident until it is contained and reported, with steady distinct work at the pace this scenario typically takes.
+What you did
+Adjusted down: parts of this run's input did not look like one person working in the page themselves. 406 distinct steps (about 9 is typical here), 50 minutes of work (about 22 typical), nothing submitted.
+Next time
+Work the scenario yourself, in one tab: that is what these tags measure.
+Next level
++40 points to reach medium: work the scenario yourself, in one tab: that is what these tags measure.
+Compared with what this scenario typically takes (from 4 people's runs and its difficulty): about 3 areas, 9 distinct steps and 22 minutes. Bands 40 / 70. Qualitative tags: kept in your history, never part of the score.
+
+What was read and asked before the finding. Each distinct item counts once, with less for every further item on the same component; repeats and anything after the finding earn nothing.
+
+Curiosity (in-run)
+29
+Breadth
+0
+Depth
+0
+People
+96
+Components touched
+0 of 0
+Distinct reads
+0 of 0
+Questions that counted
+16 of 58
+Comparisons
+0
+First action
+0 min
+Finding at
+—
+Earned nothing: 42 same answer as before · 5 no more points on this component
+
+0 min
+Asked
+roisin
++60
+0 min
+Asked
+roisin
++25
+0 min
+Asked
+roisin
++15
+0 min
+Asked
+roisin
+no more points on this component
+0 min
+Asked
+roisin
+no more points on this component
+0 min
+Asked
+declan
++60
+0 min
+Asked
+declan
++25
+0 min
+Asked
+declan
++15
+0 min
+Asked
+aoife
++60
+0 min
+Asked
+aoife
++25
+0 min
+Asked
+aoife
++15
+0 min
+Asked
+aoife
+no more points on this component
+0 min
+Asked
+tomas
++60
+0 min
+Asked
+declan
+no more points on this component
+0 min
+Asked
+tomas
++25
+0 min
+Asked
+declan
+no more points on this component
+0 min
+Asked
+roisin
+same answer as before
+0 min
+Asked
+roisin
+same answer as before
+0 min
+Asked
+roisin
+same answer as before
+0 min
+Asked
+roisin
+same answer as before
+0 min
+Asked
+roisin
+same answer as before
+0 min
+Asked
+roisin
+same answer as before
+0 min
+Asked
+roisin
+same answer as before
+0 min
+Asked
+roisin
+same answer as before
+0 min
+Asked
+roisin
+same answer as before
+0 min
+Asked
+roisin
+same answer as before
+0 min
+Asked
+roisin
+same answer as before
+0 min
+Asked
+roisin
+same answer as before
+0 min
+Asked
+roisin
+same answer as before
+0 min
+Asked
+roisin
+same answer as before
+0 min
+Asked
+roisin
+same answer as before
+0 min
+Asked
+roisin
+same answer as before
+0 min
+Asked
+roisin
+same answer as before
+0 min
+Asked
+roisin
+same answer as before
+0 min
+Asked
+declan
+same answer as before
+0 min
+Asked
+declan
+same answer as before
+0 min
+Asked
+declan
+same answer as before
+0 min
+Asked
+declan
+same answer as before
+0 min
+Asked
+declan
+same answer as before
+0 min
+Asked
+declan
+same answer as before
+0 min
+Asked
+declan
+same answer as before
+0 min
+Asked
+declan
+same answer as before
+0 min
+Asked
+roisin
+same answer as before
+0 min
+Asked
+roisin
+same answer as before
+0 min
+Asked
+roisin
+same answer as before
+0 min
+Asked
+roisin
+same answer as before
+0 min
+Asked
+roisin
+same answer as before
+0 min
+Asked
+roisin
+same answer as before
+0 min
+Asked
+roisin
+same answer as before
+0 min
+Asked
+roisin
+same answer as before
+0 min
+Asked
+declan
+same answer as before
+0 min
+Asked
+declan
+same answer as before
+0 min
+Asked
+declan
+same answer as before
+0 min
+Asked
+aoife
+same answer as before
+0 min
+Asked
+aoife
+same answer as before
+0 min
+Asked
+aoife
+same answer as before
+0 min
+Asked
+aoife
+same answer as before
+0 min
+Asked
+tomas
+same answer as before
+Before the run: Learn the world
+Nothing from Learn the world was attached to this run. A run that solves the problem gets the full Learn credit anyway.
+
+Replay
+Real actions and outcomes from the recorded run log. Raw events · Export ATIF · Export OTel · Export xAPI
+
+Load timeline (128 events)
+Loaded in pages of 50 on demand so large runs open instantly.

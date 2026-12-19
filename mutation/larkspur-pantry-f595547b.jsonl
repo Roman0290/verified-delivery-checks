@@ -1,0 +1,9 @@
+{"at": "2026-12-19T16:21:32.810+00:00", "caught": true, "caught_by": ["C02"], "checks": 39, "mutant": "policy complaint_window_days: 7 -> 10", "product_id": "larkspur-pantry-f595547b", "version": "1.0.0"}
+{"at": "2026-12-19T16:21:43.087+00:00", "caught": false, "caught_by": [], "checks": 39, "mutant": "logic.py line 82: '<=' -> '<'", "product_id": "larkspur-pantry-f595547b", "version": "1.0.0"}
+{"at": "2026-12-19T16:21:53.870+00:00", "caught": false, "caught_by": [], "checks": 39, "mutant": "logic.py line 83: '<=' -> '<'", "product_id": "larkspur-pantry-f595547b", "version": "1.0.0"}
+{"at": "2026-12-19T16:22:04.456+00:00", "caught": false, "caught_by": [], "checks": 39, "mutant": "logic.py line 141: '>=' -> '>'", "product_id": "larkspur-pantry-f595547b", "version": "1.0.0"}
+{"at": "2026-12-19T16:22:15.351+00:00", "caught": false, "caught_by": [], "checks": 39, "mutant": "logic.py line 162: '>=' -> '>'", "product_id": "larkspur-pantry-f595547b", "version": "1.0.0"}
+{"at": "2026-12-19T16:22:26.134+00:00", "caught": true, "caught_by": ["C27"], "checks": 39, "mutant": "logic.py line 139: '<' -> '<='", "product_id": "larkspur-pantry-f595547b", "version": "1.0.0"}
+{"at": "2026-12-19T16:22:36.824+00:00", "caught": false, "caught_by": [], "checks": 39, "mutant": "logic.py line 286: '<' -> '<='", "product_id": "larkspur-pantry-f595547b", "version": "1.0.0"}
+{"at": "2026-12-19T16:22:47.502+00:00", "caught": false, "caught_by": [], "checks": 39, "mutant": "logic.py line 508: '>' -> '>='", "product_id": "larkspur-pantry-f595547b", "version": "1.0.0"}
+{"at": "2026-12-19T16:22:57.987+00:00", "caught": false, "caught_by": [], "checks": 39, "mutant": "logic.py line 531: '>' -> '>='", "product_id": "larkspur-pantry-f595547b", "version": "1.0.0"}
