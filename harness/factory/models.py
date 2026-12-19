@@ -132,18 +132,57 @@ def _cli_env(extra: dict[str, str] | None = None) -> dict[str, str]:
     return env
 
 
-async def run(prompt: str, *, stage: str, cwd: Path, system: str | None = None,
-              agent: bool = False, allowed_tools: list[str] | None = None,
-              denied_tools: list[str] | None = None, timeout_s: float = 600.0,
-              max_usd: float = 2.0, transcript: Path | None = None,
-              env: dict[str, str] | None = None) -> ModelResult:
+# When the CLI's own login reaches its usage limit, calls go through OpenRouter instead, up to a small total:
+# the products' readers spend from the same credit.
+BACKUP_MODELS = {"sonnet": "anthropic/claude-sonnet-5.5", "opus": "anthropic/claude-opus-5.5"}
+_login_limited_until = 0.0
+_backup_spent_usd = 0.0
+
+
+def _backup_env() -> dict[str, str] | None:
+    key = os.environ.get("OPENROUTER_API_KEY")
+    if not key or _backup_spent_usd >= float(os.environ.get("HARNESS_BACKUP_USD", "1.8")):
+        return None
+    return {"ANTHROPIC_BASE_URL": "https://openrouter.ai/api", "ANTHROPIC_AUTH_TOKEN": key, "ANTHROPIC_API_KEY": ""}
+
+
+def _usage_limited(error: str) -> bool:
+    return bool(re.search(r"(hit|reached) your .{0,30}limit|usage limit", error, re.I))
+
+
+async def run(prompt: str, *, stage: str, env: dict[str, str] | None = None, **kw) -> ModelResult:
+    """One model call, by the CLI's login; by the backup service while that login is at its usage limit."""
+    global _login_limited_until, _backup_spent_usd
+    if time.monotonic() >= _login_limited_until:
+        try:
+            return await _call(prompt, stage=stage, model=route(stage), env=env, **kw)
+        except ModelError as e:
+            if not _usage_limited(str(e)) or _backup_env() is None:
+                raise
+            log.warning("%s: %s; using the backup service for 10 minutes", stage, e)
+            _login_limited_until = time.monotonic() + 600
+    extra = _backup_env()
+    if extra is None:
+        raise ModelError(f"{stage}: the login is at its usage limit and the backup service's share is spent")
+    model = route(stage)
+    before = budget().spent_usd
+    try:
+        return await _call(prompt, stage=stage, model=BACKUP_MODELS.get(model, model), env={**(env or {}), **extra}, **kw)
+    finally:
+        _backup_spent_usd += budget().spent_usd - before
+
+
+async def _call(prompt: str, *, stage: str, model: str, cwd: Path, system: str | None = None,
+                agent: bool = False, allowed_tools: list[str] | None = None,
+                denied_tools: list[str] | None = None, timeout_s: float = 600.0,
+                max_usd: float = 2.0, transcript: Path | None = None,
+                env: dict[str, str] | None = None) -> ModelResult:
     """One `claude -p` call. agent=False: no tools, a plain answer. agent=True: file tools in cwd."""
     exe = claude_bin()
     if not exe:
         raise ModelError("claude CLI not found (set HARNESS_CLAUDE_BIN)")
     b = budget()
     b.check()
-    model = route(stage)
     # An agent's every tool call is kept (stream-json) so the run can be audited afterwards.
     fmt = ["--output-format", "stream-json", "--verbose"] if agent else ["--output-format", "json"]
     cmd = [exe, "-p", "--model", model, *fmt, "--no-session-persistence",

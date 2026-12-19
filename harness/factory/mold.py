@@ -158,6 +158,12 @@ Requirements for the mold:
   that field. Customers quote amounts and items loosely ("a meal", "the sides"): match them to the lines by name or
   kind, and when every line that fits has the same price, that is the price. Ask the customer only when the records
   leave two different answers.
+- Money follows what went wrong and the records, not the sum the customer asks for: a customer who wants the whole
+  order back because one item was missing gets that item's price. When the whole order never arrived, the loss is the
+  order's total, fees included. An item delivered against a declared allergy, with nobody
+  ill, is a wrong item: its price goes back like a missing one's (a default, if nobody said).
+- When two people's approval rules both apply to one case, both approvals are asked for, in the order the people
+  gave, and money moves only after the last one.
 - An unclear or unsafe request that a person must see is posted to a channel the people named for that subject, if
   there is one. The customer still gets a reply.
 - Public policy pages can be out of date: where a person says otherwise, the person wins; say so in the reason.

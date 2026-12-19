@@ -431,3 +431,21 @@ def test_records_of_earlier_runs_show_every_shape(tmp_path):
     got = earlier_records(tmp_path, "shop-a-22222222")
     assert [x["answer"]["ticket"]["text"] for x in got["helpdesk_get_ticket"]] == ["", "refund LKO-3"]
     assert "orders_get" not in got and "exceeds_remaining" in got["payments_refund"][0]["error"]
+
+
+def test_a_login_at_its_usage_limit_goes_to_the_backup_service(monkeypatch, tmp_path):
+    import asyncio
+    from harness.factory import models
+    seen = []
+
+    async def call(prompt, *, stage, model, env=None, **kw):
+        seen.append((model, bool((env or {}).get("ANTHROPIC_AUTH_TOKEN"))))
+        if len(seen) == 1:
+            raise models.ModelError("change: CLI error (rc 1): \"You've hit your 5-hour limit\"")
+        return models.ModelResult(text="ok", model=model)
+    monkeypatch.setattr(models, "_call", call)
+    monkeypatch.setattr(models, "_login_limited_until", 0.0)
+    monkeypatch.setenv("OPENROUTER_API_KEY", "k")
+    for _ in range(2):
+        assert asyncio.run(models.run("x", stage="change", cwd=tmp_path)).text == "ok"
+    assert seen == [("sonnet", False), ("anthropic/claude-sonnet-5.5", True), ("anthropic/claude-sonnet-5.5", True)]
