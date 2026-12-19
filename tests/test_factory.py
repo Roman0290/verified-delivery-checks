@@ -274,7 +274,8 @@ def test_explore_follows_search_results_and_reads_several_tickets():
                     "orders_get_subscription": {"subscription": {"id": v, "meals": ["a"]}},
                     "orders_search": {"order_ids": ["LPO-1", "LPO-2"]},
                     "helpdesk_search": {"ticket_ids": [f"LP-{i}" for i in range(1, 9)]}}[name]
-    found = asyncio.run(explore(World(), ids_in_text(["try ticket LP-1"]) + [{"ticket_id": "LK-1"}]))
+    found = asyncio.run(explore(World(), ids_in_text(["try ticket LP-1"])
+                                + [{"ticket_id": f"LK-{i}", "order_id": f"LKO-{i}"} for i in range(40)]))
     good = {n: sum("answer" in x for x in xs) for n, xs in found["samples"].items()}
     assert set(good) == {"orders_search", "helpdesk_search", "helpdesk_get_ticket", "orders_get", "orders_get_subscription"}
     assert all(good.values()) and good["helpdesk_get_ticket"] >= 5

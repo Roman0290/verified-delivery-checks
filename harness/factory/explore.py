@@ -42,6 +42,7 @@ async def explore(world: WorldClient, seeds: list[dict] | None = None) -> dict:
     for seed in _spread(seeds or []):
         _harvest(seed, ids)
     calls = 0
+    known: dict[str, list[str]] = {}
 
     async def call(name: str, args: dict) -> Any:
         nonlocal calls
@@ -52,7 +53,11 @@ async def explore(world: WorldClient, seeds: list[dict] | None = None) -> dict:
             samples.setdefault(name, []).append({"args": args, "error": str(e)[:300]})
             return None
         samples.setdefault(name, []).append({"args": args, "answer": ans})
-        _harvest(ans, ids)
+        real: dict[str, list[str]] = {}   # ids the practice copy itself named come before ids from earlier runs
+        _harvest(ans, real)
+        for k, vs in real.items():
+            ids[k] = list(dict.fromkeys([*known.get(k, []), *vs, *ids.get(k, [])]))[:3 * MAX_IDS]
+            known[k] = list(dict.fromkeys([*known.get(k, []), *vs]))[:MAX_IDS]
         return ans
 
     for _round in range(3):   # ids found in round n feed tools that need them in round n+1
@@ -62,10 +67,6 @@ async def explore(world: WorldClient, seeds: list[dict] | None = None) -> dict:
             schema = by_name[name].get("inputSchema") or {}
             props = schema.get("properties") or {}
             required = list(schema.get("required") or [])
-            tried = samples.get(name, [])
-            want = WANT_TEXTS if any(_has_text(x.get("answer")) for x in tried) else 3
-            if sum("answer" in x for x in tried) >= want or len(tried) >= MAX_IDS:
-                continue
             if not required:
                 if name not in samples:
                     await call(name, {})
@@ -73,15 +74,11 @@ async def explore(world: WorldClient, seeds: list[dict] | None = None) -> dict:
             while calls < MAX_CALLS:
                 tried = samples.get(name, [])
                 want = WANT_TEXTS if any(_has_text(x.get("answer")) for x in tried) else 3
-                if sum("answer" in x for x in tried) >= want or len(tried) >= MAX_IDS:
+                if sum("answer" in x for x in tried) >= want:
                     break
-                args = {}
-                for r in required:
-                    v = _value_for(r, props.get(r) or {}, ids, name, len(tried))
-                    if v is None:
-                        break
-                    args[r] = v
-                if len(args) < len(required) or any(x.get("args") == args for x in tried):
+                args = _next_args(required, props, ids, name, [x.get("args") for x in tried])
+                fresh = args and any(v in vs for v in args.values() for vs in known.values())
+                if args is None or (len(tried) >= MAX_IDS and not fresh):
                     break
                 await call(name, args)
     return {"tools": tools, "read_tools": reads, "samples": samples}
@@ -161,6 +158,17 @@ async def probe_channels(world: WorldClient, found: dict, texts: list[str]) -> d
     except WorldError as e:
         log.warning("practice_reset after the channel check failed: %s", e)
     return out
+
+
+def _next_args(required: list[str], props: dict, ids: dict, tool: str, tried: list) -> dict | None:
+    """The next arguments not tried yet, or None when the known ids are used up."""
+    for nth in range(3 * MAX_IDS):
+        args = {r: _value_for(r, props.get(r) or {}, ids, tool, nth) for r in required}
+        if None in args.values():
+            return None
+        if args not in tried:
+            return args
+    return None
 
 
 def _value_for(arg: str, schema: dict, ids: dict[str, list[str]], tool: str, nth: int = 0):
