@@ -1,0 +1,30 @@
+{
+  "kitchen_timezone": "Europe/Dublin",
+  "packing_delivery_days": [
+    "tue",
+    "thu",
+    "sat"
+  ],
+  "cutoff_tue": "sun 18:00",
+  "cutoff_thu": "tue 18:00",
+  "cutoff_sat": "thu 18:00",
+  "cutoff_minute_is_late": "yes",
+  "office_prefix": "office-",
+  "office_channel": "office-orders",
+  "office_change_approval_amount_minor": 0,
+  "non_office_approval_threshold": "none",
+  "claim_window_days": 7,
+  "default_item_qty": 1,
+  "max_auto_matched_orders": 1,
+  "max_pause_weeks": "none",
+  "cancel_fee_minor": 0,
+  "whole_box_missing_includes_fees": "yes",
+  "max_attempts": 3,
+  "status_done": "solved",
+  "status_waiting": "pending",
+  "status_person": "open",
+  "reply_language": "English",
+  "reply_max_chars": 600,
+  "reply_signature": "The Larkspur Pantry team",
+  "packing_report_due": "Monday 09:00"
+}

@@ -29,6 +29,11 @@ the real data shapes. Ids found in one answer feed the next call (a ticket gives
 subscription), starting from ids in earlier runs' deliveries. If no record is found, a question asks the client
 for an example id. The factory token stays in the harness.
 
+When the same client had an earlier run, two things are carried over: one example of each record shape the live
+services returned then (`data/apps/`, git-ignored), and the wording of each question that got a different answer
+(`conversations/`). The first shows the builder shapes the practice copy may not have. The second is only asked
+again: the answers come from the people of the new run.
+
 `probe_channels` posts to each team chat channel people named, on the practice copy, then resets that copy. The
 product may only use channels that worked.
 
@@ -73,6 +78,11 @@ limits the world calls in flight, and lowers that limit when calls time out.
 
 ## When something breaks
 
+Before a release the harness calls the live services with the product's own token, and holds the release until they
+answer (at most until 55 minutes before the tokens expire). After a restart it takes up a new-product order that had
+not finished. If the Claude login reaches its usage limit, model calls go through OpenRouter, up to
+`HARNESS_BACKUP_USD` (1.80).
+
 The factory's world client keeps retrying a hung world for up to 15 minutes per call. A build that fails starts
 again from the saved answers, up to 3 times, without asking the people twice. The client's clock stands still until
 the release, so waiting costs little and a failed order costs the run.
@@ -84,6 +94,8 @@ the release, so waiting costs little and a failed order costs the run.
 - **Where they live.** In `HARNESS_HOLDOUT_DIR` (default `data/holdout/<product_id>/checks.json`), inside
   the harness repository. Product repositories live outside it (`<harness>-work/products/<product_id>`, or
   `SIMHOURS_WORKDIR`).
+  `data/` is git-ignored. After a run is closed, `scripts/publish_records.py` copies its checks to
+  `checks/<product_id>/` and its mold and policies to `molds/<product_id>/`, so they can be read here.
 - **What the builder can do.** It runs inside the product repository only. Read, Glob, Grep, Edit and Write
   are denied on the whole harness repository and the holdout folder. It has no shell except `python -m
   pytest`, `py_compile` and `ls`, and no web tools. Its environment carries no world token and no reader key.

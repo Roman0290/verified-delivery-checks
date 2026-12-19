@@ -1,0 +1,24 @@
+{
+  "timezone": "Europe/Dublin",
+  "delivery_days": [
+    "tue",
+    "thu",
+    "sat"
+  ],
+  "cutoff_tue": "sun 18:00",
+  "cutoff_thu": "tue 18:00",
+  "cutoff_sat": "thu 18:00",
+  "week_format": "YYYY-Www",
+  "claim_window_days": 7,
+  "refund_approval_threshold_minor": 30000,
+  "accounts_channel": "accounts",
+  "office_channel": "office-orders",
+  "office_customer_prefix": "office-",
+  "non_money_approval_amount_minor": 0,
+  "max_attempts": 3,
+  "reply_max_words": 80,
+  "reply_signature": "The Larkspur Pantry team",
+  "status_done": "solved",
+  "status_waiting": "pending",
+  "status_person": "open"
+}

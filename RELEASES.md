@@ -5,8 +5,17 @@ the score, and what was learned. Runs that did not count are said so; none is cl
 
 ## Summary
 
-The assignment allowed 5 harness runs (raised from 3 on 2026-12-16) and one submission.
-**Final submission: run 3, composite 93, commit `abd8aa5` (git tag `run3-final`).**
+**Friday's client, Larkspur Pantry** (final): the product is built by the factory's agents. Best so far: run 3, composite 70.
+
+| run | date (UTC) | harness commit | composite | note |
+|---|---|---|---|---|
+| Larkspur 1 `01a28baa` | 2026-12-19 00:19 | `00a7f40` | 41 | no questions reached the people; built on defaults |
+| Larkspur 2 `01a28c0c` | 2026-12-19 02:05 | `604cd07` | none | the world's server was frozen; nothing was built |
+| Larkspur 3 `01a28cf2` | 2026-12-19 06:17 | `5548900` | 70 | record shapes misread; change order failed on a usage limit |
+| Larkspur 4 `01a28de2` | 2026-12-19 10:39 | `939e4ac` | 57 | 11 of 11 tickets answered in time were right; 195 of 301 deliveries were not answered in time |
+
+**Wednesday's client, Halden Trail** (interim): the product is hand-written. 5 runs were allowed (raised from 3 on
+2026-12-16) and one submission. **Submitted: run 3, composite 93, commit `abd8aa5` (git tag `run3-final`).**
 
 | run | date (UTC) | commit | composite | note |
 |---|---|---|---|---|
@@ -224,7 +233,7 @@ expected outcomes there are ours, written from the answers and the debrief, not 
 - 2026-12-19, order 10:39 UTC, released 10:53 UTC, closed by 11:44 UTC. Harness at `939e4ac`.
 - **Composite 57** (no-app baseline 46, reference app 100). Run 3 stays the best.
 - Product repository: `roman-harness-bot/larkspur-pantry-9237f05d`, version `1.0.0`, product commit `d4a6dd58a73b`;
-  gate 40/40 after one repair. No `1.1.0`: the change order never reached the harness.
+  gate 40/40 after one repair; 4 of 9 planted bugs caught. No `1.1.0`: the change order never reached the harness.
 
 | axis | score | detail |
 |---|---|---|
