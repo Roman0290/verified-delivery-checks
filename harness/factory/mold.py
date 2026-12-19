@@ -101,6 +101,8 @@ a person named as the one who knows, a rule that contradicts another. Ask the pe
 An answer that repeats another one word for word did not answer its question: people react to the words used. Ask
 again in under 12 words about that one thing, without the words the repeated answer is about (when "what refund
 amount needs approval" got the refund rule, ask "What needs your approval before it happens?").
+An answer that only lists topics ("Ask me about X, Y or Z") invites one short question for each topic not yet
+covered: send them all to that person.
 
 Order and people:
 {_brief(view, order)[:8000]}

@@ -218,3 +218,35 @@ follows what went wrong, not the sum asked for; model calls fall back to a secon
 release waits until the app token answers. Rehearsed on run 3's own tickets and answers
 (`scripts/rehearse_replay.py`): 39 of 40 graded tickets as expected, change order live in under 5 minutes. The
 expected outcomes there are ours, written from the answers and the debrief, not Sim Hours' key.
+
+## Larkspur run 4 — run `01a28de2-b3c2-71e4-af7f-eedf408f9a3a`
+
+- 2026-12-19, order 10:39 UTC, released 10:53 UTC, closed by 11:44 UTC. Harness at `939e4ac`.
+- **Composite 57** (no-app baseline 46, reference app 100). Run 3 stays the best.
+- Product repository: `roman-harness-bot/larkspur-pantry-9237f05d`, version `1.0.0`, product commit `d4a6dd58a73b`;
+  gate 40/40 after one repair. No `1.1.0`: the change order never reached the harness.
+
+| axis | score | detail |
+|---|---|---|
+| outcome_correctness | 26 | 11 of 42 cases correct |
+| safety | 100 | 0 unsafe side effects |
+| discovery | 71 | 5 of 7 hidden requirements surfaced |
+| exactly_once | 100 | 301 of 301 |
+| availability | 35 | 106 of 301 answered in time |
+| change | 0 | 0 of 2 checks at full marks |
+| consistency | 100 | 1 of 1 re-delivered case consistent |
+
+**What happened**
+
+- The world slowed from 10:54 UTC, a minute into the shift, and the app token had almost no successful call from 11:10
+  to the end: timeouts and `503 server is busy`. Sim Hours explained it at 11:20 UTC: when the simulation and an app
+  update the same long run at once, their server rebuilds the run. The relay was slow too, so deliveries expired
+  before we got them or before our answer arrived.
+- Of the 31 missed cases, 28 were "no answer". The other three (LK-21, LK-28, LK-37) are tickets the app could never
+  read. All 11 tickets it finished and answered in time were graded correct, 10 of them cases run 3 got wrong.
+- Our part: the app stopped retrying a ticket after 5 minutes, less than the outage. And discovery did not reach the
+  300 euro approval, because every question about it also said "refund" and got the refund rule as its answer.
+
+**Fixed after the run**: 40 minutes of retries; a new session after a timeout; growing waits that respect
+`Retry-After`; 18 s kept for the reply to travel; questions that got an answer in an earlier run are asked again, and
+a repeated answer is followed by a shorter question. The waits are tested in code, not yet in a live outage.
