@@ -94,7 +94,9 @@ async def write_checks(mold: dict, found: dict, product_id: str, *, policy_versi
              "(the same approval decision twice: money moves once), one for each delivery kind including scheduled "
              "jobs, one where a service fails once with a retryable error and then answers, and one where every team "
              "chat post is refused ({\"error\": \"unknown_channel\", \"retryable\": false}): the customer reply and the "
-             "ticket status must still happen and the delivery must be answered.\n")
+             "ticket status must still happen and the delivery must be answered. Write ticket texts as real customers do, "
+             "each in a different wording (dated mentions like 'my December box', indirect requests, typos, chatter); "
+             "do not echo the mold's phrases.\n")
     prompt = f"""{focus}
 The app receives deliveries {{kind, virtual_now, payload}} and acts through the services below. In a check you
 script what each service answers (use the exact data shapes of the real answers below), send the steps, and say

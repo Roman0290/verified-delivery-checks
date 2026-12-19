@@ -44,6 +44,24 @@ policies: Policies | None = None
 _work: dict[str, asyncio.Task] = {}
 
 
+def _record_cases(client: WorldClient, path: Path) -> None:
+    """Keep every world call's arguments and answer, so a wrong decision can be traced to its ticket."""
+    call = client.call
+
+    async def recorded(tool, args=None, *, idempotency_key=None):
+        rec = {"tool": tool, "args": args}
+        try:
+            rec["answer"] = await call(tool, args, idempotency_key=idempotency_key)
+            return rec["answer"]
+        except WorldError as e:
+            rec["error"] = str(e)[:300]
+            raise
+        finally:
+            with path.open("a", encoding="utf-8") as f:
+                f.write(json.dumps(rec, default=str) + "\n")
+    client.call = recorded
+
+
 async def _startup() -> None:
     global world, state, policies
     read_tools = [t for t in os.environ.get("WORLD_READ_TOOLS", "").split(",") if t]
@@ -52,6 +70,8 @@ async def _startup() -> None:
                         retry_budget_s=float(os.environ.get("APP_RETRY_BUDGET_S", "90")),
                         read_tools=read_tools, max_parallel=int(os.environ.get("APP_MAX_PARALLEL", "4")),
                         call_log=Path(os.environ["APP_CALL_LOG"]) if os.environ.get("APP_CALL_LOG") else None)
+    if os.environ.get("APP_CASE_LOG"):
+        _record_cases(world, Path(os.environ["APP_CASE_LOG"]))
     state = State(os.environ.get("APP_STATE_DB", "state.db"))
     policies = Policies(json.loads(os.environ.get("APP_POLICY_SCHEDULE") or "[]"))
 

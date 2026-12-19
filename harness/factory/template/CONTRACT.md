@@ -75,6 +75,17 @@ retries the whole delivery with backoff), catch the others and decide.
 11. Channel names come from policy, and only names listed as working in `context/channels.json` or given
    by the client's people exist. Posting to any other channel fails.
 
+## Reading customer messages
+
+Customers do not write like the rules. Cover many wordings of each request: short, polite, angry, misspelled,
+indirect ("won't be home next week" is a skip), with extra chatter, and with numbers as words.
+- A vague or dated mention ("my box", "my December box", "Tuesday's delivery") means the order in the payload
+  or the latest one, unless the records show it is another.
+- Let the records settle facts (dates, price, allergens, status); use the text only for what is wanted.
+- Hand to a person for the reasons the mold gives, not because a phrase was unfamiliar: when one request is
+  clearly the likely meaning, handle it.
+- Test each request type with at least 8 different wordings.
+
 ## Tests
 
 Write your own tests in `tests/` and run them with `python -m pytest -q`. The harness also checks

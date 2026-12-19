@@ -377,6 +377,7 @@ def _app_env(p: "OrderPipeline", order: dict, found: dict, code_dir: Path) -> di
     return {"WORLD_MCP_URL": world.get("mcp_url", ""), "WORLD_APP_TOKEN": world.get("app_token", ""),
             "WORLD_READ_TOOLS": ",".join(found.get("read_tools", [])), "RUN_ID": order["run_id"],
             "APP_STATE_DB": str(p.settings.data_dir / "apps" / f"{order['product_id']}.db"),
+            "APP_CASE_LOG": str(p.settings.data_dir / "apps" / f"{order['product_id']}-cases.jsonl"),
             "APP_CALL_LOG": str(p.settings.data_dir / "apps" / f"{order['product_id']}-calls.jsonl"),
             "APP_POLICY_SCHEDULE": json.dumps(schedule or [{"from": None, "file": "policy/v1.json"}])}
 

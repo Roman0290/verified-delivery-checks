@@ -227,3 +227,14 @@ def test_a_change_order_still_knows_its_github_repo(tmp_path, monkeypatch):
     monkeypatch.setenv("GITHUB_OWNER", "bot")
     again = ProductRepo("prod-x", "run", root=tmp_path)
     assert [r[0] for r in again._remotes()] == ["github"]
+
+
+def test_runtime_records_cases(product, tmp_path, monkeypatch):
+    """With APP_CASE_LOG set, the version keeps each world call's answer (git-ignored in real runs)."""
+    repo, _, _ = product
+    log = tmp_path / "cases.jsonl"
+    monkeypatch.setenv("APP_CASE_LOG", str(log))
+    r = asyncio.run(examiner.Runner(FOUND, "prod-test").run(repo.path, {**SUITE, "checks": SUITE["checks"][:1]}))
+    assert r["passed"], r["failed"]
+    recs = [json.loads(x) for x in log.read_text().splitlines()]
+    assert any(x["tool"] == "orders_get" and x["answer"]["paid"] == 5000 for x in recs)
