@@ -1,0 +1,2 @@
+{"at": "2026-12-19T06:27:15.274+00:00", "builder_audit": {"audited": true, "mentions": [], "permission_denials": 3, "transcript": "model-calls-implement-1797661547.stream.jsonl"}, "commit": "0c864bd03e0233a3e48e42c24c4860d69e4def3d", "failed": [], "for": "1.0.0", "order_id": "larkspur-order-1", "passed": true, "round": 0, "total": 40}
+{"at": "2026-12-19T06:27:15.285+00:00", "commit": "0c864bd03e0233a3e48e42c24c4860d69e4def3d", "decision": "passed", "for": "1.0.0", "order_id": "larkspur-order-1"}

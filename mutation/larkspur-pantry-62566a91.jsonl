@@ -1,0 +1,10 @@
+{"at": "2026-12-19T06:27:59.801+00:00", "caught": true, "caught_by": ["C16"], "checks": 40, "mutant": "policy claim_window_days: 7 -> 10", "product_id": "larkspur-pantry-62566a91", "version": "1.0.0"}
+{"at": "2026-12-19T06:28:25.238+00:00", "caught": true, "caught_by": ["C19", "C20", "C21", "C24", "C25"], "checks": 40, "mutant": "policy refund_approval_threshold_minor: 30000 -> 45000", "product_id": "larkspur-pantry-62566a91", "version": "1.0.0"}
+{"at": "2026-12-19T06:28:49.562+00:00", "caught": false, "caught_by": [], "checks": 40, "mutant": "logic.py line 303: '<=' -> '<'", "product_id": "larkspur-pantry-62566a91", "version": "1.0.0"}
+{"at": "2026-12-19T06:29:16.501+00:00", "caught": true, "caught_by": ["C01", "C02", "C03", "C04", "C06", "C07", "C08", "C09", "C13", "C21"], "checks": 40, "mutant": "logic.py line 337: '<=' -> '<'", "product_id": "larkspur-pantry-62566a91", "version": "1.0.0"}
+{"at": "2026-12-19T06:29:39.117+00:00", "caught": false, "caught_by": [], "checks": 40, "mutant": "logic.py line 147: '>=' -> '>'", "product_id": "larkspur-pantry-62566a91", "version": "1.0.0"}
+{"at": "2026-12-19T06:30:04.739+00:00", "caught": true, "caught_by": ["C19", "C25"], "checks": 40, "mutant": "logic.py line 474: '>=' -> '>'", "product_id": "larkspur-pantry-62566a91", "version": "1.0.0"}
+{"at": "2026-12-19T06:30:32.467+00:00", "caught": true, "caught_by": ["C02"], "checks": 40, "mutant": "logic.py line 133: '<' -> '<='", "product_id": "larkspur-pantry-62566a91", "version": "1.0.0"}
+{"at": "2026-12-19T06:31:02.800+00:00", "caught": false, "caught_by": [], "checks": 40, "mutant": "logic.py line 179: '<' -> '<='", "product_id": "larkspur-pantry-62566a91", "version": "1.0.0"}
+{"at": "2026-12-19T06:31:28.316+00:00", "caught": false, "caught_by": [], "checks": 40, "mutant": "logic.py line 178: '>' -> '>='", "product_id": "larkspur-pantry-62566a91", "version": "1.0.0"}
+{"at": "2026-12-19T06:31:58.649+00:00", "caught": true, "caught_by": ["C18", "C20", "C25"], "checks": 40, "mutant": "logic.py line 360: '>' -> '>='", "product_id": "larkspur-pantry-62566a91", "version": "1.0.0"}

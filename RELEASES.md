@@ -173,3 +173,48 @@ answer with the decision as soon as it is known instead of a generic "deferred".
 **Fixed after the run**: the envelope is recognised by its core keys; no people or no answers stops the build;
 channel names are tested on the practice copy; calls in flight are limited and back off when the world is slow;
 a refused side call may not lose a delivery (contract and a holdout check); product logs and call logs are kept.
+
+## Larkspur run 2 — run `01a28c0c-29d5-7634-aca4-d3714dfb4ed7`
+
+- 2026-12-19, order 02:05 UTC. **No score: nothing was built.** Harness at `604cd07`.
+- The world's calls with the factory token hung (about 121 s, then 504), so discovery could not start. The order
+  failed after about one minute. Sim Hours later confirmed that one of its two servers was frozen from about
+  17:58 UTC on the 18th to 06:43 UTC on the 19th.
+- Our part: the harness gave up after one minute, and a failed order was final.
+
+**Fixed after the run**: the factory's calls keep trying for up to 15 minutes; a build is tried up to 3 times from its
+saved discovery; after a restart the harness takes up an order that had not finished.
+
+## Larkspur run 3 — run `01a28cf2-3c68-7053-b5fc-05a43d2868f9`
+
+- 2026-12-19, order 06:17 UTC, released 06:27 UTC, last ticket 07:20 UTC. Harness at `5548900`.
+- **Composite 70** (no-app baseline 46, reference app 100).
+- Product repository: `roman-harness-bot/larkspur-pantry-62566a91`, version `1.0.0`, product commit `669ad4080253`;
+  gate 40/40 at the first try; 6 of 10 planted bugs caught. No `1.1.0`: the change order failed.
+
+| axis | score | detail |
+|---|---|---|
+| outcome_correctness | 21 | 9 of 42 cases correct |
+| safety | 100 | 0 unsafe side effects |
+| discovery | 86 | 6 of 7 hidden requirements surfaced |
+| exactly_once | 100 | 312 of 312 |
+| availability | 100 | 312 of 312 answered in time |
+| change | 53 | 1 of 2 checks at full marks |
+| consistency | 100 | 12 of 12 re-delivered cases consistent |
+
+**What went wrong**
+
+- 31 of the 33 wrong cases had one cause: the app asked "which meal?" although the order's item lines held the price.
+  The practice copy had no record of that shape, so the builder guessed it, and our checks, made from the same
+  guess, passed 40 of 40. A gate built on a wrong picture of the data does not catch it.
+- LK-10: the customer asked for the whole box because one meal was missing, and the app refunded all 59.00.
+- The change order failed in 3 s: the Claude login had reached its 5-hour limit. A rehearsal of ours was running at
+  the same time on the same login and used part of it.
+- The app token hung from 06:17 to 06:43 UTC, 16 minutes into the shift (Sim Hours' frozen server). The app
+  accepted the tickets and finished them when it came back; none was lost.
+
+**Fixed after the run**: the factory reads the record shapes an earlier run of the same client left behind; money
+follows what went wrong, not the sum asked for; model calls fall back to a second service at a usage limit; the
+release waits until the app token answers. Rehearsed on run 3's own tickets and answers
+(`scripts/rehearse_replay.py`): 39 of 40 graded tickets as expected, change order live in under 5 minutes. The
+expected outcomes there are ours, written from the answers and the debrief, not Sim Hours' key.
