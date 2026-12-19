@@ -1,6 +1,34 @@
 # One commit, traced
 
-The change order of Larkspur run 1, from the client's words to the live version.
+The first build of Larkspur run 5. The same run is followed from a client's answer to the code in
+[discovery.md](discovery.md).
+
+| step | what | where to see it |
+|---|---|---|
+| Run | `01a28f10-c6bf-74c9-8e59-410b6ec8650d` | `evidence/debriefs/larkspur-run5-01a28f10.txt` |
+| Order | `larkspur-order-1`, Saturday 2026-12-19 16:09:32 UTC | `ledger/larkspur-pantry-f595547b.jsonl` |
+| Repository | `roman-harness-bot/larkspur-pantry-f595547b`, created by the harness with the bot account's token | `harness/factory/repo.py` |
+| Questions | 58 asked, 58 answered | `conversations/larkspur-pantry-f595547b.jsonl` |
+| Mold | commit `487012d`, stage `analyse`, model sonnet: 30 rules | `molds/larkspur-pantry-f595547b/mold.md` |
+| Issue | [#2](https://github.com/roman-harness-bot/larkspur-pantry-f595547b/issues/2), opened by the harness | same repository |
+| **Code** | commit **`e2be312`**, "Implement v1 from the mold (#2)" | [commit](https://github.com/roman-harness-bot/larkspur-pantry-f595547b/commit/e2be312) |
+| Author | `verified-delivery-harness[bot]`, not a person | the commit; `IDENTITY_NAME` in `harness/factory/repo.py` |
+| Routing | stage `implement`, Claude Code, sonnet: 327.5 s, 1.0454 USD. Checks: stage `examine`, opus, 1.0245 USD | `ledger/larkspur-pantry-f595547b.jsonl`, `RESULTS.md` |
+| Gate | 39 of 39 checks, at the first try | `gates/larkspur-pantry-f595547b.jsonl` |
+| Live | version 1.0.0 at 16:21:09 UTC, 11.6 minutes after the order | `ledger/larkspur-pantry-f595547b.jsonl` |
+| Change | issue #3, commit `73471aa`, gate 39 of 39, version 1.1.0 live at 16:46:03 UTC | same files |
+
+The body of every commit names its issue, run and stage. The builder's whole transcript is in
+`transcripts/larkspur-pantry-f595547b/model-calls-implement-1797697160.stream.jsonl`.
+
+**Why sonnet writes and opus checks.** Writing the code takes many turns, so the cheaper model does it. The checks decide
+what is released, so a different and stronger model writes them, once.
+
+This run scored 55: the world was slow and then down, and the app could act on only 6 of the 40 LK tickets (`RELEASES.md`).
+
+## A second trace: the change order of run 1
+
+This run's questions never reached the client's people, so its rules are defaults and there is no conversation file.
 
 | step | what | where to see it |
 |---|---|---|

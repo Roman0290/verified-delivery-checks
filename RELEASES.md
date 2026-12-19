@@ -148,9 +148,13 @@ answer with the decision as soon as it is known instead of a generic "deferred".
 
 # Larkspur Pantry (the Friday client), built by the factory
 
+**Timing.** Friday was 2026-12-18. Every Larkspur release is dated Saturday 2026-12-19: the first went live at 00:26 UTC,
+more than 18 hours after Friday 06:00 UTC. Nothing was built for this client before that time. The start of each build is
+in `ledger/larkspur-pantry-*.jsonl` and in the commit dates of its repository.
+
 ## Larkspur run 1 — run `01a28baa-a451-71c1-a4e6-a35ec962fb16`
 
-- 2026-12-19, order 00:19 UTC, shift from 00:26 UTC, closed by 01:23 UTC. Harness at `00a7f40`.
+- Saturday 2026-12-19, order 00:19 UTC, shift from 00:26 UTC, closed by 01:23 UTC. Harness at `00a7f40`.
 - **Composite 41** (no-app baseline 46, reference app 100). Not submitted.
 - Product repository: `roman-harness-bot/larkspur-pantry-8e087369`.
 
@@ -296,4 +300,8 @@ a repeated answer is followed by a shorter question. The waits are tested in cod
   answered "deferred" or nothing, and it never got to act. This run does not show how those would have gone.
 - Our part: when calls had to wait, the app served them in order of arrival, so it read many tickets and finished few.
 
-**Fixed after the run**: the oldest ticket's calls go first. Tested in code only.
+- The report failed before the push, so the change's commits (`73471aa`, `30f1adc`) reached GitHub only at 17:40 UTC, pushed
+  by us with the harness's own push function and account. Their content and dates are as the run made them.
+
+**Fixed after the run**: the oldest ticket's calls go first, and a change is pushed also when its report fails. Tested in
+code only.

@@ -392,11 +392,13 @@ async def change(p: "OrderPipeline", order: dict, world: "WorldClient | None") -
     release = _release(repo, pid, version, commit, f"change {order['order_id']}; gate {gate['decision']}")
     async with p.stage(order, "report_live", "deploying") as rec:
         repo.tag(version)
-        if world is not None:
-            await world.report_change_live(order["order_id"], version, commit)
-        # The release commit must be in the product repo (RELEASES.md names it): pushed before the order
-        # counts as done. Traffic is already on the new version, so this costs the switch nothing.
-        pushed = await asyncio.to_thread(repo.push)
+        # The release commit must be in the product repo (RELEASES.md names it): pushed before the order counts
+        # as done, and also when the report fails (run 5: the world was down and the commit stayed here).
+        try:
+            if world is not None:
+                await world.report_change_live(order["order_id"], version, commit)
+        finally:
+            pushed = await asyncio.to_thread(repo.push)
         rec["commit_sha"] = commit
         rec["note"] = f"report_change_live {version}; pushed to {pushed or 'no remote'}"
     p.store.update_order(order["order_id"], state="live", stage="released", note=f"{version} live; change reported",
