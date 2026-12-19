@@ -25,7 +25,12 @@ once and starts the stage loop in the background; the same `order_id` within a r
 
 `explore` lists the world's tools and calls the read-only ones on the practice copy. A tool is read-only when
 its schema has no `idempotency_key`, so nothing changes. The saved answers show the builder and the examiner
-the real data shapes. The factory token stays in the harness.
+the real data shapes. Ids found in one answer feed the next call (a ticket gives its order, the order its
+subscription), starting from ids in earlier runs' deliveries. If no record is found, a question asks the client
+for an example id. The factory token stays in the harness.
+
+`probe_channels` posts to each team chat channel people named, on the practice copy, then resets that copy. The
+product may only use channels that worked.
 
 `discover` asks the people up to 58 of the 60 allowed questions (`harness/discovery.py`). It asks each
 person's own suggested questions first, then questions a model writes from the brief and the people's roles,
@@ -55,10 +60,22 @@ model, tokens, cost, time, outcome and commit. A run budget (`SIMHOURS_BUDGET_US
 `HARNESS_BUDGET_USD`) and a kill file (`data/kill`) stop new model calls, and each call has its own
 `--max-budget-usd`.
 
-The product does not call a model. The builder writes the decisions as code (`logic.py`) on a
+Inside the product, one model call is allowed: `ctx.read` (`appkit/reader.py`) asks a small model
+(`anthropic/claude-haiku-5.5` through OpenRouter) what a customer's message says, in a shape the code gives.
+The answer is checked against that shape and cached. The model sees no tools or rules and decides nothing;
+without a key or an answer, a keyword reader takes over. The message text leaves the laptop for this call.
+
+The builder writes every decision as code (`logic.py`) on a
 runtime the harness provides (`server.py`, `appkit/`). That runtime gives one answer per
 `request_id`, a `deferred` answer when the world is slow with the work finished in the background,
-whole-delivery retries on retryable errors, durable state, and policy files chosen by virtual time.
+whole-delivery retries on retryable errors, durable state, and policy files chosen by virtual time. It also
+limits the world calls in flight, and lowers that limit when calls time out.
+
+## When something breaks
+
+The factory's world client keeps retrying a hung world for up to 15 minutes per call. A build that fails starts
+again from the saved answers, up to 3 times, without asking the people twice. The client's clock stands still until
+the release, so waiting costs little and a failed order costs the run.
 
 ## Where the checks live, and how the builders are kept from them
 
@@ -69,7 +86,7 @@ whole-delivery retries on retryable errors, durable state, and policy files chos
   `SIMHOURS_WORKDIR`).
 - **What the builder can do.** It runs inside the product repository only. Read, Glob, Grep, Edit and Write
   are denied on the whole harness repository and the holdout folder. It has no shell except `python -m
-  pytest`, `py_compile` and `ls`, and no web tools. Its environment carries no world token.
+  pytest`, `py_compile` and `ls`, and no web tools. Its environment carries no world token and no reader key.
 - **The audit.** Every builder run's full tool transcript is kept and searched for the holdout and harness
   paths. The result (`mentions`, `permission_denials`) goes in each gate record (`gates/<product_id>.jsonl`).
 - **How a check runs.** It scripts the world's answers (`harness/factory/fakeworld.py`), starts the
@@ -100,7 +117,8 @@ re-sent ticket cannot act twice.
 
 A `submit_order` of kind `change` runs `analyse_change`: a model applies the order to the mold and writes
 the next policy file (`policy/v2.json`). The builder runs only if the order needs a code change. The gate
-then runs every existing check, each under its own policy version, so nothing that held before breaks.
+then runs the existing checks, each under its own policy version, so nothing that held before breaks. Checks the
+live version already failed at its release are left out: they say nothing about the change.
 The new version starts beside the old one, the traffic switches when it is healthy, and
 `report_change_live` names the product commit. The old version stops only after its in-flight requests
 finish, so no delivery is dropped during the switch. The policy schedule is by virtual time: cases

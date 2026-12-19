@@ -6,8 +6,8 @@ while the product keeps running.
 
 **Status.** The front door works over the relay and over HTTPS. So do the traffic channel, versioned deploy
 with a blue-green switch, and exactly-once delivery. The **factory** (`harness/factory/`) builds a product with
-agents and gates it on holdout checks written by a different model. It has run end to end on a made-up client
-(`scripts/dry_run_factory.py`), not yet on a Sim Hours run. The Halden Trail runs (Wednesday) used the
+agents and gates it on holdout checks written by a different model. It builds the Larkspur Pantry product
+(Friday); the runs are in RELEASES.md. Two rehearsals run it on made-up clients. The Halden Trail runs (Wednesday) used the
 **hand-written** refund desk in `apps/refund_desk/`; see RELEASES.md and CLAIMS.md.
 
 How it is built: [DESIGN.md](DESIGN.md). What each run did: [RELEASES.md](RELEASES.md).
@@ -18,6 +18,7 @@ How it is built: [DESIGN.md](DESIGN.md). What each run did: [RELEASES.md](RELEAS
 |---|---|
 | Claude Code CLI (`claude -p`), coding harness | every model call: plain answers (no tools) and the builder agent (file tools in the product repo) |
 | `sonnet` (Claude Sonnet) | discovery questions, the mold, change orders, the builder and its repairs |
+| `anthropic/claude-haiku-5.5` (OpenRouter) | inside a product: reads what a customer's message says (`ctx.read`) |
 | `opus` (Claude Opus) | the examiner: holdout checks and their review (a different model from the builder) |
 
 Routes are in `harness/factory/models.py`. Override one stage with `HARNESS_MODEL_<STAGE>=<model>`.
@@ -36,6 +37,9 @@ Secrets go in `.env` (git-ignored, read at start; real environment variables win
 ```bash
 printf 'SIMHOURS_RELAY_KEY=%s\n' 'swrelay.v1...' > .env && chmod 600 .env
 ```
+
+Optional in `.env`: `OPENROUTER_API_KEY` (the products' message reader; without it they read by keywords),
+`GITHUB_TOKEN` and `GITHUB_OWNER` (product repositories on GitHub).
 
 ### Relay transport (laptop, behind NAT): recommended
 
@@ -76,6 +80,16 @@ The entrypoint serves the HTTPS front door on `$PORT`. Set `HARNESS_PUBLIC_URL` 
 
 ```bash
 .venv/bin/python scripts/dry_run_factory.py --out /tmp/dry
+```
+
+### Shift rehearsal (about $4 and 25 minutes)
+
+A look-alike of the Friday client with a shift's load: slow services, a stall, repeats, approvals, a change order.
+It compares each ticket's effect with what the client's (made-up) answers imply. It needs the service schemas
+saved by an earlier run.
+
+```bash
+.venv/bin/python scripts/rehearse_shift.py --found data/factory/<product_id>/found.json --out /tmp/shift
 ```
 
 ### Pause before deploy, to apply discovery (optional)
