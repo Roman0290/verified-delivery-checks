@@ -182,6 +182,8 @@ Requirements for the mold:
   request of one kind to a person.
 - World events have fixed fields: approval.decided {{approval_id, subject, amount, decision approved|rejected,
   by, event_id}}; refund.settled {{refund_id, order_id, amount, status, event_id}}.
+  A refund answered "pending" has not reached the customer yet: the reply says it "has been requested", never that
+  the customer has been refunded.
   Delivery payloads seen in Sim Hours: ticket.created {{"ticket_id", "order_id" (may be missing)}}: the text is
 read from the help desk; schedule.<name> {{"job": "<name>"}}, often with the period it is for (a "week" or a
 date): use the payload's own value and format, and work it out from virtual_now only when it is missing.
