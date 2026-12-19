@@ -126,6 +126,28 @@ def earlier_records(apps_dir: Path, product_id: str, want_texts: int = 30, want_
     return out
 
 
+def asked_before(conversations_dir: Path, product_id: str) -> list[dict]:
+    """One question per different answer this client's people gave in earlier runs, worded as it was when it worked.
+    Only the questions are used: the answers must come from the people again. A person may answer by keyword, so a
+    new wording can miss a rule that an old one reached (Larkspur run 4 missed the 300 euro approval this way)."""
+    prefix = product_id.rsplit("-", 1)[0] + "-"
+    best: dict[tuple, dict] = {}
+    for f in sorted(conversations_dir.glob(f"{prefix}*.jsonl")):
+        if f.stem == product_id:
+            continue
+        for line in f.read_text(encoding="utf-8").splitlines():
+            try:
+                r = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            if not (r.get("answer") and r.get("question") and r.get("persona_id")):
+                continue
+            k = (r["persona_id"], str(r["answer"]))
+            if k not in best or len(r["question"]) < len(best[k]["question"]):
+                best[k] = {"persona_id": r["persona_id"], "question": r["question"]}
+    return list(best.values())
+
+
 def _spread(seeds: list[dict]) -> list[dict]:
     """Seeds reordered so that different kinds of id (LK-1, LR-5, ...) come first, not five of one kind."""
     groups: dict[str, list[dict]] = {}

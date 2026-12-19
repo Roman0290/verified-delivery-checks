@@ -449,3 +449,12 @@ def test_a_login_at_its_usage_limit_goes_to_the_backup_service(monkeypatch, tmp_
     for _ in range(2):
         assert asyncio.run(models.run("x", stage="change", cwd=tmp_path)).text == "ok"
     assert seen == [("sonnet", False), ("anthropic/claude-sonnet-5.5", True), ("anthropic/claude-sonnet-5.5", True)]
+
+
+def test_questions_that_worked_before_are_kept_one_per_answer(tmp_path):
+    from harness.factory.explore import asked_before
+    rows = [("aoife", "Which refund amount needs approval, exactly?", "refund rule"), ("aoife", "How are refunds made?", "refund rule"),
+            ("aoife", "What needs your approval?", "300 euro rule"), ("tomas", "Failed call", None)]
+    (tmp_path / "box-aaaa1111.jsonl").write_text("\n".join(json.dumps({"persona_id": p, "question": q, "answer": a}) for p, q, a in rows))
+    (tmp_path / "box-bbbb2222.jsonl").write_text(json.dumps({"persona_id": "aoife", "question": "this run", "answer": "x"}))
+    assert [q["question"] for q in asked_before(tmp_path, "box-bbbb2222")] == ["How are refunds made?", "What needs your approval?"]

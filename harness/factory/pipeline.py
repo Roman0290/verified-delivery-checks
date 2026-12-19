@@ -23,10 +23,10 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from ..config import ROOT
-from ..discovery import HALDEN_QUESTIONS, MAX_QUESTIONS, _people, run_discovery
+from ..discovery import HALDEN_QUESTIONS, MAX_QUESTIONS, Question, _people, run_discovery
 from ..world import WorldClient
 from . import builder, examiner, models
-from .explore import blind_tools, earlier_records, explore, ids_in_text, probe_channels, save_found, scaffold
+from .explore import asked_before, blind_tools, earlier_records, explore, ids_in_text, probe_channels, save_found, scaffold
 from .mold import change_mold, follow_up_questions, questions, write_mold
 from .repo import ProductRepo, write_json
 
@@ -176,7 +176,10 @@ async def _discover(p: "OrderPipeline", order: dict, world: "WorldClient", fdir:
                            model=models.route("questions")) as rec:
             qs, res = await questions(view, order, found, cwd=fdir, max_q=first, transcript=tr)
             _charge(rec, res)
-            rec["note"] = f"{len(qs)} questions written"
+            known = [Question((q["persona_id"],), q["question"], "a question that got an answer in an earlier run")
+                     for q in asked_before(p.settings.conversations_dir, pid)][:first // 2]
+            rec["note"] = f"{len(qs)} questions written, {len(known)} kept from earlier runs"
+            qs = [*known, *qs]
         async with p.stage(order, "discover", "discovering") as rec:
             disc = await run_discovery(world, view, order=order, conversations_dir=p.settings.conversations_dir,
                                        data_dir=p.settings.data_dir, questions=tuple(qs), max_questions=first,

@@ -145,6 +145,9 @@ class WorldClient:
         self._gate = LoadGate(max_parallel) if max_parallel else None
         self.call_log = call_log              # data/world_calls/<run>.jsonl (git-ignored)
         self.retry_budget_s = retry_budget_s
+        # Product apps only: after a timeout the next call waits longer (up to 110 s), until one answers. Larkspur
+        # run 4: the service needed more than 25 s for 8 minutes, and a call given up at 25 s starts again from zero.
+        self._timeout_s = self._patience_s = timeout_s
         self.max_attempts = max_attempts
         # Long keep-alive: a reused warm connection answers in ~0.3 s; a new one costs 1-2.5 s.
         self._http = http or httpx.AsyncClient(timeout=httpx.Timeout(timeout_s, connect=10.0),
@@ -183,6 +186,7 @@ class WorldClient:
             try:
                 await self._ensure_initialized()
                 result = await self._rpc("tools/call", {"name": tool, "arguments": args})
+                self._patience_s = self._timeout_s
                 value = _tool_value(tool, result)
                 self._log(tool, attempt, "ok", t0)
                 return value
@@ -191,6 +195,8 @@ class WorldClient:
                                              not_processed=True)
             except httpx.TimeoutException as e:
                 slow = True
+                if self._gate:
+                    self._patience_s = min(110.0, self._patience_s * 2)
                 err = WorldError(f"{tool}: timed out: {e}", retryable=True, tool=tool)
             except httpx.TransportError as e:
                 err = WorldError(f"{tool}: transport error: {e}", retryable=True, tool=tool)
@@ -307,7 +313,8 @@ class WorldClient:
     async def _rpc(self, method: str, params: dict, *, initializing: bool = False) -> dict:
         req_id = next(self._ids)
         body = json.dumps({"jsonrpc": "2.0", "id": req_id, "method": method, "params": params})
-        async with self._http.stream("POST", self.url, headers=self._headers(), content=body) as r:
+        async with self._http.stream("POST", self.url, headers=self._headers(), content=body,
+                                     timeout=httpx.Timeout(self._patience_s, connect=10.0)) as r:
             if r.status_code == 404 and self._session_id and not initializing:
                 # Session expired on the server: start a new one on the next attempt.
                 self._initialized = False
@@ -329,7 +336,8 @@ class WorldClient:
         if "error" in msg:
             e = msg["error"]
             text = f"{method}: JSON-RPC {e.get('code')}: {e.get('message')}"
-            raise WorldToolError(text, retryable=bool(RETRYABLE_TEXT.search(str(e.get("message", "")))))
+            # An error that says nothing (code 0, no message) came with the 503s of run 4: try again
+            raise WorldToolError(text, retryable=not e.get("message") or bool(RETRYABLE_TEXT.search(str(e["message"]))))
         return msg.get("result", {})
 
     def _log(self, tool: str, attempt: int, outcome: str, t0: float, error: str | None = None) -> None:

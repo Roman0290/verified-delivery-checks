@@ -98,6 +98,9 @@ async def follow_up_questions(view: Any, order: dict, answers: list[dict], *, cw
     prompt = f"""We asked the client's people these questions. Read the answers and write follow-up questions
 (at most {max_q}) for what is still unclear: a number not given, an exception mentioned but not explained,
 a person named as the one who knows, a rule that contradicts another. Ask the person who would know.
+An answer that repeats another one word for word did not answer its question: people react to the words used. Ask
+again in under 12 words about that one thing, without the words the repeated answer is about (when "what refund
+amount needs approval" got the refund rule, ask "What needs your approval before it happens?").
 
 Order and people:
 {_brief(view, order)[:8000]}
