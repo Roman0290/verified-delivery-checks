@@ -88,7 +88,10 @@ class OrderPipeline:
 
     def _factory_client(self, order: dict) -> WorldClient:
         w = json.loads(order.get("world_json") or "{}")
+        # Patient on purpose: Larkspur run 2 ended when the world hung for a few minutes on the first
+        # call. A lost minute costs little here; a failed order costs the run.
         return WorldClient(w.get("mcp_url", ""), w.get("factory_token", ""), label="factory",
+                           timeout_s=45.0, retry_budget_s=900.0, max_attempts=40,
                            call_log=self.settings.data_dir / "world_calls" / f"{order['run_id']}.jsonl")
 
     # ---- stages ---------------------------------------------------------------------------

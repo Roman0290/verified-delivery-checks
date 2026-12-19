@@ -238,3 +238,15 @@ def test_runtime_records_cases(product, tmp_path, monkeypatch):
     assert r["passed"], r["failed"]
     recs = [json.loads(x) for x in log.read_text().splitlines()]
     assert any(x["tool"] == "orders_get" and x["answer"]["paid"] == 5000 for x in recs)
+
+
+def test_factory_client_waits_out_a_hung_world(tmp_path):
+    """Larkspur run 2: the world hung on `view` and the order failed after one minute."""
+    from types import SimpleNamespace
+    from harness.orders import OrderPipeline
+
+    p = SimpleNamespace(settings=SimpleNamespace(data_dir=tmp_path))
+    order = {"run_id": "r", "world_json": json.dumps({"mcp_url": "https://w.example/mcp", "factory_token": "t"})}
+    c = OrderPipeline._factory_client(p, order)
+    assert c.retry_budget_s >= 600 and c.max_attempts * 8 >= 300
+    asyncio.run(c.aclose())
