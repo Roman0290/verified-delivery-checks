@@ -354,3 +354,15 @@ def test_reader_repairs_small_shape_errors():
     assert fit({"kind": "Pause", "until_week": 14, "count": "2", "meals": "dal"}, shape) == {
         "kind": "pause", "until_week": "14", "count": 2, "meals": ["dal"]}
     assert fit({"kind": "refund 500", "count": "many"}, shape)["kind"] is None
+
+
+def test_reader_takes_the_answer_out_of_a_schema_wrapper():
+    """Shift rehearsal 3: {"properties": {...}} passed as an answer without requests, so 7 tickets went to a person."""
+    from harness.factory.template.appkit.reader import template, unwrap
+    shape = {"type": "object", "properties": {"requests": {"type": "array", "items": {"type": "object", "properties": {
+        "kind": {"enum": ["skip", "other"]}}}}, "ill": {"type": "boolean"}}}
+    inner = {"requests": [{"kind": "skip"}], "ill": False}
+    assert unwrap(inner, shape) == unwrap({"properties": inner}, shape) == inner
+    assert unwrap({"type": "object", "answer": {"properties": inner}}, shape) == inner
+    assert unwrap({"note": "nothing"}, shape) is None
+    assert template(shape) == '{"requests": [{"kind": "skip" | "other"}, ...], "ill": <boolean or null>}'

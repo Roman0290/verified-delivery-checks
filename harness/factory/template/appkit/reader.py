@@ -49,6 +49,32 @@ def check(value: Any, shape: Any) -> bool:
     return True
 
 
+def template(shape: Any) -> str:
+    """The shape as an example of the answer. Given the JSON schema itself, the model sometimes answered with the
+    schema's own wrapping ({"properties": {...}})."""
+    if not isinstance(shape, dict):
+        return "<any>"
+    note = f" ({shape['description']})" if shape.get("description") else ""
+    if "enum" in shape:
+        return " | ".join(json.dumps(e) for e in shape["enum"]) + note
+    if "properties" in shape:
+        return "{" + ", ".join(f'"{k}": {template(s)}' for k, s in shape["properties"].items()) + "}"
+    if shape.get("type") == "array":
+        return f"[{template(shape.get('items') or {})}, ...]{note}"
+    return f"<{shape.get('type', 'any')} or null>{note}"
+
+
+def unwrap(out: Any, shape: dict) -> Any:
+    """The answer itself, taken out of a wrapper the model added. None when it has none of the asked fields."""
+    fields = set(shape.get("properties") or {})
+    for _ in range(3):
+        if not isinstance(out, dict) or not fields or fields & set(out):
+            return out
+        inner = [v for v in out.values() if isinstance(v, dict)]
+        out = next((v for v in inner if fields & set(v)), inner[0] if len(inner) == 1 else None)
+    return None
+
+
 def fit(value: Any, shape: Any) -> Any:
     """value made to fit shape: 14 becomes "14" where text is wanted, one item becomes a list, the rest null."""
     if value is None or not isinstance(shape, dict):
@@ -81,6 +107,7 @@ class Reader:
                  http: httpx.AsyncClient | None = None):
         self.key = key if key is not None else os.environ.get("OPENROUTER_API_KEY", "")
         self.model = model or os.environ.get("APP_READER_MODEL", "anthropic/claude-haiku-5.5")
+        self.backup = os.environ.get("APP_READER_BACKUP_MODEL", "anthropic/claude-haiku-4.5")
         self.timeout_s = float(os.environ.get("APP_READER_TIMEOUT_S", "8"))
         self.cache = cache
         self._http = http or httpx.AsyncClient(timeout=self.timeout_s)
@@ -91,20 +118,20 @@ class Reader:
             return None
         if "properties" not in shape and "type" not in shape:   # a bare {"field": schema} is accepted too
             shape = {"type": "object", "properties": shape}
-        prompt = (f"{what}\n\nAnswer with one JSON object that fits this JSON schema:\n"
-                  f"{json.dumps(shape, sort_keys=True, ensure_ascii=False)}\n\nThe customer's message:\n<message>\n{text[:6000]}\n</message>")
+        prompt = (f"{what}\n\nAnswer with one JSON object of this form (every field present; null or [] when the "
+                  f"message does not say):\n{template(shape)}\n\nThe customer's message:\n<message>\n{text[:6000]}\n</message>")
         k = hashlib.sha256(f"{self.model}|{prompt}".encode()).hexdigest()
         if self.cache is not None and (hit := self.cache.get("_reads", k)) is not None:
             return hit
-        for attempt in (1, 2):
+        for attempt, model in enumerate((self.model, self.model, self.backup), 1):
             try:
                 async with self._sem:
                     r = await self._http.post(URL, headers={"Authorization": f"Bearer {self.key}"}, json={
-                        "model": self.model, "temperature": 0, "max_tokens": 700,
+                        "model": model, "temperature": 0, "max_tokens": 700,
                         "messages": [{"role": "system", "content": SYSTEM}, {"role": "user", "content": prompt}]})
                 r.raise_for_status()
-                out = parse(r.json()["choices"][0]["message"]["content"])
-                if isinstance(out, dict) and not check(out, shape) and attempt == 2:
+                out = unwrap(parse(r.json()["choices"][0]["message"]["content"]), shape)
+                if isinstance(out, dict) and not check(out, shape) and attempt >= 2:
                     out = fit(out, shape)
                 if isinstance(out, dict) and check(out, shape):
                     if self.cache is not None:
