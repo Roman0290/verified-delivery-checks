@@ -15,7 +15,7 @@ from contextvars import ContextVar
 
 ANSWER_BY: ContextVar[float | None] = ContextVar("answer_by", default=None)   # unix seconds
 
-REPLY_MARGIN_S = float(os.environ.get("REPLY_MARGIN_S", "8"))
+REPLY_MARGIN_S = float(os.environ.get("REPLY_MARGIN_S", "18"))
 
 
 def set_from_item(item: dict) -> None:

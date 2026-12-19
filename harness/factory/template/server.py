@@ -35,7 +35,7 @@ from appkit.world import WorldClient, WorldError
 
 VERSION = os.environ.get("APP_VERSION", "0.0.0")
 PRODUCT_ID = os.environ.get("PRODUCT_ID", "product")
-ANSWER_WITHIN_S = float(os.environ.get("APP_ANSWER_WITHIN_S", "38"))
+ANSWER_WITHIN_S = float(os.environ.get("APP_ANSWER_WITHIN_S", "28"))
 RETRY_BUDGET_S = float(os.environ.get("APP_DELIVERY_RETRY_BUDGET_S", "2400"))
 log = logging.getLogger("product")
 
