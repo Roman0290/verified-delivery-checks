@@ -458,3 +458,12 @@ def test_questions_that_worked_before_are_kept_one_per_answer(tmp_path):
     (tmp_path / "box-aaaa1111.jsonl").write_text("\n".join(json.dumps({"persona_id": p, "question": q, "answer": a}) for p, q, a in rows))
     (tmp_path / "box-bbbb2222.jsonl").write_text(json.dumps({"persona_id": "aoife", "question": "this run", "answer": "x"}))
     assert [q["question"] for q in asked_before(tmp_path, "box-bbbb2222")] == ["How are refunds made?", "What needs your approval?"]
+
+
+def test_questions_about_an_earlier_change_order_are_not_asked_again(tmp_path):
+    from harness.factory.explore import asked_before
+    rows = [("order-1", "How are refunds made?", "refund rule"), ("change-1", "Does the new 45 day rule apply to old tickets?", "yes"),
+            ("order-1", "We received this change order: post every refund. Anything else?", "no")]
+    (tmp_path / "box-aaaa1111.jsonl").write_text("\n".join(
+        json.dumps({"order_id": o, "persona_id": "sam", "question": q, "answer": a}) for o, q, a in rows))
+    assert [q["question"] for q in asked_before(tmp_path, "box-bbbb2222")] == ["How are refunds made?"]

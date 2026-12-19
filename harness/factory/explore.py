@@ -129,16 +129,22 @@ def earlier_records(apps_dir: Path, product_id: str, want_texts: int = 30, want_
 def asked_before(conversations_dir: Path, product_id: str) -> list[dict]:
     """One question per different answer this client's people gave in earlier runs, worded as it was when it worked.
     Only the questions are used: the answers must come from the people again. A person may answer by keyword, so a
-    new wording can miss a rule that an old one reached (Larkspur run 4 missed the 300 euro approval this way)."""
+    new wording can miss a rule that an old one reached (Larkspur run 4 missed the 300 euro approval this way).
+    Questions about a later change order are left out: they quote it, and the new build would apply it too early
+    (seen in the contract check of 2026-12-19)."""
     prefix = product_id.rsplit("-", 1)[0] + "-"
     best: dict[tuple, dict] = {}
     for f in sorted(conversations_dir.glob(f"{prefix}*.jsonl")):
         if f.stem == product_id:
             continue
+        first_order = None
         for line in f.read_text(encoding="utf-8").splitlines():
             try:
                 r = json.loads(line)
             except json.JSONDecodeError:
+                continue
+            first_order = first_order or r.get("order_id")
+            if r.get("order_id") != first_order or "change order" in str(r.get("question")).lower():
                 continue
             if not (r.get("answer") and r.get("question") and r.get("persona_id")):
                 continue
