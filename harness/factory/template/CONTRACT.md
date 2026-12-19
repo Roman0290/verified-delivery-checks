@@ -100,6 +100,7 @@ facts = await ctx.read(text, what="A customer of a meal box company wrote. Which
   today's date and week from `d.virtual_now`). One call per ticket is enough.
 - Never ask it what to do, which rule applies or how much to pay. Check every value against the records before
   acting: an item not in the order, or an amount from the text, changes nothing.
+- Any field may be null or missing: say in your code what that means (ask the customer, or use the records).
 - It returns `None` when there is no reader (always so in your tests). Then a keyword reader takes over:
   write it too, simple but broad, in the same shape, so the rest of the code has one path.
 - A vague or dated mention ("my box", "my December box", "Tuesday's delivery") means the order in the payload

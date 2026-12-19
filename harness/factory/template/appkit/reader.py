@@ -49,6 +49,25 @@ def check(value: Any, shape: Any) -> bool:
     return True
 
 
+def fit(value: Any, shape: Any) -> Any:
+    """value made to fit shape: 14 becomes "14" where text is wanted, one item becomes a list, the rest null."""
+    if value is None or not isinstance(shape, dict):
+        return value
+    want = shape.get("type")
+    if "enum" in shape:
+        return value if value in shape["enum"] else next(
+            (e for e in shape["enum"] if isinstance(e, str) and e.lower() == str(value).strip().lower()), None)
+    if want == "array":
+        return [x for x in (fit(v, shape.get("items") or {}) for v in (value if isinstance(value, list) else [value])) if x is not None]
+    if isinstance(value, dict) and "properties" in shape:
+        return {**value, **{k: fit(value.get(k), s) for k, s in shape["properties"].items()}}
+    if want == "string" and isinstance(value, (int, float)) and not isinstance(value, bool):
+        return str(value)
+    if want == "integer" and isinstance(value, str) and value.strip().lstrip("-").isdigit():
+        return int(value)
+    return value if check(value, shape) else None
+
+
 def parse(content: str) -> Any:
     m = re.search(r"\{.*\}", content or "", re.S)
     try:
@@ -85,6 +104,8 @@ class Reader:
                         "messages": [{"role": "system", "content": SYSTEM}, {"role": "user", "content": prompt}]})
                 r.raise_for_status()
                 out = parse(r.json()["choices"][0]["message"]["content"])
+                if isinstance(out, dict) and not check(out, shape) and attempt == 2:
+                    out = fit(out, shape)
                 if isinstance(out, dict) and check(out, shape):
                     if self.cache is not None:
                         self.cache.put("_reads", k, out)

@@ -156,6 +156,10 @@ Requirements for the mold:
 - If a record type has no sample, say in "unanswered" which of its field names are assumed.
 - Do not invent restrictions nobody stated (who may approve, extra conditions on an event, limits on
   customers). A default fills a gap the app must decide; it never adds a check that blocks the normal path.
+- A rule must be decidable with what the services really return (read the schemas and samples). When a check needs
+  data no service gives (for example what a product contains), the app goes ahead with the normal request unless the
+  records, the item's own name or the service's refusal shows a problem. Never write a default that sends every
+  request of one kind to a person.
 - World events have fixed fields: approval.decided {{approval_id, subject, amount, decision approved|rejected,
   by, event_id}}; refund.settled {{refund_id, order_id, amount, status, event_id}}.
   Delivery payloads seen in Sim Hours: ticket.created {{"ticket_id", "order_id" (may be missing)}}: the text is

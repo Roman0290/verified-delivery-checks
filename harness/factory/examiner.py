@@ -106,6 +106,9 @@ arrives as its own step: kind "approval.decided", payload {{"approval_id": <the 
 answer>, "subject": "...", "amount": <amount>, "decision": "approved"|"rejected", "by": "<a person id>",
 "event_id": "<unique>"}} (these field names are fixed by the contract; refund.settled has refund_id, order_id,
 amount, status, event_id). Delivery payloads seen in Sim Hours: ticket.created {{"ticket_id", "order_id" (may be missing)}}: the text is read from the help desk; schedule.<name> {{"job": "<name>"}}, often with the period it is for ("week" or a date), which the app must use as given. Script the help desk's answer for the ticket.
+Answer status: "handled" when the app's work is done, "deferred" when it waits for someone (an approval, a customer,
+a person it handed the ticket to), "rejected" when the request is invalid. When the case ends waiting, accept both
+"handled" and "deferred": what counts is what reached the services.
 Payloads of other kinds: use the fields the mold's delivery_kinds name.
 
 The mold (rules and policy values):

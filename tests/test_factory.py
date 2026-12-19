@@ -345,3 +345,12 @@ def test_the_builder_never_gets_the_readers_key(monkeypatch):
     from harness.factory import models
     monkeypatch.setenv("OPENROUTER_API_KEY", "secret")
     assert "OPENROUTER_API_KEY" not in models._cli_env()
+
+
+def test_reader_repairs_small_shape_errors():
+    from harness.factory.template.appkit.reader import fit
+    shape = {"type": "object", "properties": {"kind": {"enum": ["pause", "other"]}, "until_week": {"type": "string"},
+             "count": {"type": "integer"}, "meals": {"type": "array", "items": {"type": "string"}}}}
+    assert fit({"kind": "Pause", "until_week": 14, "count": "2", "meals": "dal"}, shape) == {
+        "kind": "pause", "until_week": "14", "count": 2, "meals": ["dal"]}
+    assert fit({"kind": "refund 500", "count": "many"}, shape)["kind"] is None
