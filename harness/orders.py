@@ -17,6 +17,7 @@ import logging
 import re
 import subprocess
 import time
+from datetime import datetime, timezone
 from typing import Any
 
 from .config import ROOT, Settings
@@ -47,6 +48,17 @@ class OrderPipeline:
         task = asyncio.create_task(self._run(order_id), name=f"order:{order_id}")
         self._tasks.add(task)  # keep a reference so the task is not garbage-collected
         task.add_done_callback(self._tasks.discard)
+
+    def resume(self, max_age_s: float = 5400) -> list[str]:
+        """Take up new-product orders that a stopped harness left unfinished. The factory goes on from what it saved."""
+        out = []
+        for o in self.store.unfinished_orders():
+            age = (datetime.now(timezone.utc) - datetime.fromisoformat(o["created_at"])).total_seconds()
+            if o["kind"] == "new_product" and age < max_age_s and factory.enabled() and self._world_is_real(o):
+                log.info("taking up order %s of run %s again (it was in %s)", o["order_id"], o["run_id"], o["state"])
+                self.start(o["order_id"])
+                out.append(o["order_id"])
+        return out
 
     async def _run(self, order_id: str) -> None:
         order = self.store.get_order(order_id)

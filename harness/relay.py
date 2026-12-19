@@ -256,6 +256,7 @@ async def run_relay(settings: Settings = default_settings) -> None:
     for sig in (signal.SIGINT, signal.SIGTERM):
         asyncio.get_running_loop().add_signal_handler(sig, loop.stop)
     log.info("relay: connecting to %s", settings.relay_url)
+    door.pipeline.resume()
     try:
         await loop.run()
     finally:

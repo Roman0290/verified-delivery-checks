@@ -95,6 +95,11 @@ class Store:
     def get_order(self, order_id: str) -> dict | None:
         return self._one("SELECT * FROM orders WHERE order_id = ?", order_id)
 
+    def unfinished_orders(self) -> list[dict]:
+        with self._lock:
+            rows = self._db.execute("SELECT * FROM orders WHERE state NOT IN ('live', 'failed') ORDER BY created_at").fetchall()
+        return [dict(r) for r in rows]
+
     def orders_for_product(self, product_id: str) -> list[dict]:
         with self._lock:
             rows = self._db.execute("SELECT * FROM orders WHERE product_id = ? ORDER BY created_at, rowid",

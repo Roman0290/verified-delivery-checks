@@ -18,11 +18,13 @@ import asyncio
 import json
 import logging
 import os
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from ..config import ROOT
 from ..discovery import HALDEN_QUESTIONS, MAX_QUESTIONS, _people, run_discovery
+from ..world import WorldClient
 from . import builder, examiner, models
 from .explore import blind_tools, explore, ids_in_text, probe_channels, save_found, scaffold
 from .mold import change_mold, follow_up_questions, questions, write_mold
@@ -30,7 +32,6 @@ from .repo import ProductRepo, write_json
 
 if TYPE_CHECKING:
     from ..orders import OrderPipeline
-    from ..world import WorldClient
 
 log = logging.getLogger("harness.factory")
 
@@ -38,6 +39,9 @@ REPAIR_ROUNDS = int(os.environ.get("HARNESS_REPAIR_ROUNDS", "2"))
 GATE_ON_FAIL = os.environ.get("HARNESS_GATE_ON_FAIL", "release")   # release (recorded) | stop
 BUILD_ATTEMPTS = int(os.environ.get("HARNESS_BUILD_ATTEMPTS", "3"))
 BUILD_RETRY_WAIT_S = float(os.environ.get("HARNESS_BUILD_RETRY_WAIT_S", "20"))
+SHIFT_ROOM_S = float(os.environ.get("HARNESS_SHIFT_ROOM_S", "3300"))          # kept free before the tokens expire
+APP_TOKEN_TIMEOUT_S = float(os.environ.get("HARNESS_APP_TOKEN_TIMEOUT_S", "25"))
+APP_TOKEN_PAUSE_S = float(os.environ.get("HARNESS_APP_TOKEN_PAUSE_S", "20"))
 CHANGE_GATE = os.environ.get("HARNESS_CHANGE_GATE", "fast")          # fast | full
 
 
@@ -77,7 +81,7 @@ async def new_product(p: "OrderPipeline", order: dict, world: "WorldClient") -> 
     while True:
         attempt += 1
         try:
-            built = await _build(p, order, world)
+            built = _already_built(p, order) or await _build(p, order, world)
             break
         except (models.BudgetExceeded, GateRefused):
             raise
@@ -88,6 +92,50 @@ async def new_product(p: "OrderPipeline", order: dict, world: "WorldClient") -> 
             p.store.update_order(order["order_id"], note=f"build attempt {attempt} failed ({type(e).__name__}); again")
             await asyncio.sleep(BUILD_RETRY_WAIT_S)
     await _release_first(p, order, world, *built)
+
+
+def _already_built(p: "OrderPipeline", order: dict) -> tuple | None:
+    """The build that passed the gate before the harness was restarted, if there is one."""
+    fdir = factory_dir(p, order["product_id"])
+    if not (fdir / "built.json").exists():
+        return None
+    return (ProductRepo(order["product_id"], order["run_id"]), json.loads((fdir / "found.json").read_text()),
+            json.loads((fdir / "built.json").read_text()))
+
+
+async def _wait_for_app_token(p: "OrderPipeline", order: dict) -> None:
+    """Release only when the world answers the product's own token: the shift starts at the release, and a product
+    that cannot read a ticket loses all of it. (Larkspur run 3: the factory token worked, the app token hung.)
+    Gives up early enough for the shift to fit before the tokens expire, and releases anyway."""
+    w = json.loads(order.get("world_json") or "{}")
+    if not w.get("app_token"):
+        return
+    left = 3600.0
+    if w.get("expires_at"):
+        left = (datetime.fromisoformat(w["expires_at"].replace("Z", "+00:00")) - datetime.now(timezone.utc)).total_seconds()
+        left -= SHIFT_ROOM_S
+    t0, tries, good = asyncio.get_running_loop().time(), 0, 0
+    async with p.stage(order, "app_token", "deploying") as rec:
+        while good < 2:   # two answers in a row, each on a new connection
+            tries += 1
+            client = WorldClient(w["mcp_url"], w["app_token"], label="app-check", timeout_s=APP_TOKEN_TIMEOUT_S, retry_budget_s=1,
+                                 max_attempts=1)
+            try:
+                await client.list_tools()
+                good += 1
+                continue
+            except Exception as e:  # noqa: BLE001
+                good = 0
+                waited = asyncio.get_running_loop().time() - t0
+                log.warning("the app token does not answer (try %d, %.0f s): %s; holding the release", tries, waited, e)
+                p.store.update_order(order["order_id"], note=f"release held: the world does not answer the app token ({waited:.0f} s)")
+            finally:
+                await client.aclose()
+            if asyncio.get_running_loop().time() - t0 > left:
+                rec["note"] = f"no answer to the app token in {tries} tries; releasing anyway, the tokens expire soon"
+                return
+            await asyncio.sleep(APP_TOKEN_PAUSE_S)
+        rec["note"] = f"the world answers the app token (after {tries} tries, {asyncio.get_running_loop().time() - t0:.0f} s)"
 
 
 async def _discover(p: "OrderPipeline", order: dict, world: "WorldClient", fdir: Path, tr: Path) -> tuple:
@@ -174,8 +222,11 @@ async def _build(p: "OrderPipeline", order: dict, world: "WorldClient") -> tuple
                                      f"Order {order['order_id']} from {order.get('client_name')}.\n\n"
                                      f"> {order.get('request_text')}\n\n{disc['asked']} questions asked; answers in "
                                      f"the harness's conversations/{pid}.jsonl.")
-        mold, res = await write_mold(view, order, disc, found, repo, transcript=tr)
-        _charge(rec, res)
+        if (repo.path / "mold.json").exists():   # written before a restart or a broken attempt
+            mold = json.loads((repo.path / "mold.json").read_text())
+        else:
+            mold, res = await write_mold(view, order, disc, found, repo, transcript=tr)
+            _charge(rec, res)
         repo.close_issue(mold_issue, "mold.md and policy/v1.json written")
         rec["commit_sha"] = repo.commit("Mold v1 from the order and discovery", mold_issue, "analyse",
                                         f"{len(mold['rules'])} rules, "
@@ -193,6 +244,9 @@ async def _build(p: "OrderPipeline", order: dict, world: "WorldClient") -> tuple
 
     async def examine() -> dict:
         async with p.stage(order, "examine", "building", harness=models.HARNESS, model=models.route("examine")) as rec:
+            if (saved := examiner.load_suite(pid))["checks"]:
+                rec["note"] = f"{len(saved['checks'])} holdout checks, written before the restart"
+                return saved
             suite, res = await examiner.write_checks(mold, found, pid, cwd=fdir, transcript=tr)
             _charge(rec, res)
             examiner.save_suite(pid, suite)
@@ -217,6 +271,7 @@ async def _build(p: "OrderPipeline", order: dict, world: "WorldClient") -> tuple
                                            version_hint="1.0.0")
     repo.close_issue(build_issue, f"Released from {commit[:12]}; gate: {gate['decision']}")
     repo.commit("Close build issue", build_issue, "release")
+    write_json(fdir / "built.json", {"decision": gate["decision"], "commit": repo.head()})
     return repo, found, gate
 
 
@@ -224,6 +279,7 @@ async def _release_first(p: "OrderPipeline", order: dict, world: "WorldClient", 
                          gate: dict) -> None:
     pid = order["product_id"]
     commit = repo.head()
+    await _wait_for_app_token(p, order)
 
     async with p.stage(order, "deploy", "deploying") as rec:
         version = p.store.next_version(pid)

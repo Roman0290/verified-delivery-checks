@@ -294,6 +294,7 @@ def test_a_broken_build_starts_again(monkeypatch):
 
     async def release(p, order, world, *a):
         released.append(a)
+    monkeypatch.setattr(pipeline, "_already_built", lambda p, o: None)
     monkeypatch.setattr(pipeline, "_build", build)
     monkeypatch.setattr(pipeline, "_release_first", release)
     monkeypatch.setattr(pipeline, "BUILD_RETRY_WAIT_S", 0)
@@ -366,3 +367,50 @@ def test_reader_takes_the_answer_out_of_a_schema_wrapper():
     assert unwrap({"type": "object", "answer": {"properties": inner}}, shape) == inner
     assert unwrap({"note": "nothing"}, shape) is None
     assert template(shape) == '{"requests": [{"kind": "skip" | "other"}, ...], "ill": <boolean or null>}'
+
+
+def test_release_waits_until_the_app_token_answers(monkeypatch):
+    import contextlib
+    from types import SimpleNamespace
+    from harness.factory import pipeline
+    answers, notes = [False, True, False, True, True], []
+
+    class Client:
+        def __init__(self, *a, **k):
+            pass
+
+        async def list_tools(self):
+            if not answers.pop(0):
+                raise RuntimeError("timed out")
+
+        async def aclose(self):
+            pass
+
+    @contextlib.asynccontextmanager
+    async def stage(order, name, state, **k):
+        rec = {}
+        yield rec
+        notes.append(rec["note"])
+    monkeypatch.setattr(pipeline, "WorldClient", Client)
+    monkeypatch.setattr(pipeline, "APP_TOKEN_PAUSE_S", 0)
+    p = SimpleNamespace(stage=stage, store=SimpleNamespace(update_order=lambda *a, **k: None))
+    order = {"order_id": "o", "world_json": json.dumps({"mcp_url": "https://w", "app_token": "t"})}
+    asyncio.run(pipeline._wait_for_app_token(p, order))
+    assert not answers and "after 5 tries" in notes[0]
+
+
+def test_a_restarted_harness_takes_up_the_unfinished_order(monkeypatch):
+    from datetime import datetime, timezone
+    from types import SimpleNamespace
+    from harness import orders
+    now = datetime.now(timezone.utc).isoformat()
+    world = json.dumps({"mcp_url": "https://w"})
+    rows = [{"order_id": "a", "kind": "new_product", "created_at": now, "world_json": world, "run_id": "r", "state": "building"},
+            {"order_id": "b", "kind": "new_product", "created_at": "2026-01-01T00:00:00+00:00", "world_json": world, "run_id": "q", "state": "building"},
+            {"order_id": "c", "kind": "change", "created_at": now, "world_json": world, "run_id": "r", "state": "building"}]
+    started = []
+    monkeypatch.setattr(orders.factory, "enabled", lambda: True)
+    p = orders.OrderPipeline.__new__(orders.OrderPipeline)
+    p.store, p.settings = SimpleNamespace(unfinished_orders=lambda: rows), SimpleNamespace(allow_http_world=False)
+    p.start = started.append
+    assert p.resume() == ["a"] == started
