@@ -414,3 +414,20 @@ def test_a_restarted_harness_takes_up_the_unfinished_order(monkeypatch):
     p.store, p.settings = SimpleNamespace(unfinished_orders=lambda: rows), SimpleNamespace(allow_http_world=False)
     p.start = started.append
     assert p.resume() == ["a"] == started
+
+
+def test_records_of_earlier_runs_show_every_shape(tmp_path):
+    """Run 3's tickets came in two shapes (the inner text empty or not): one sample of each must reach the builder."""
+    from harness.factory.explore import earlier_records
+
+    def ticket(i, text, inner):
+        return {"tool": "helpdesk_get_ticket", "args": {"ticket_id": f"LK-{i}"}, "answer": {
+            "text": text, "ticket": {"text": inner, "customer": "c", "order_id": f"LKO-{i}"}}}
+    recs = [ticket(1, "skip LKO-1", ""), ticket(2, "skip LKO-2", ""), ticket(3, "refund LKO-3", "refund LKO-3"),
+            {"tool": "orders_get", "args": {}, "error": "orders_get: timed out"},
+            {"tool": "payments_refund", "args": {}, "error": "payments_refund: error: exceeds_remaining"}]
+    (tmp_path / "shop-a-11111111-cases.jsonl").write_text("\n".join(map(json.dumps, recs)))
+    (tmp_path / "shop-a-22222222-cases.jsonl").write_text(json.dumps(ticket(9, "own run", "")))
+    got = earlier_records(tmp_path, "shop-a-22222222")
+    assert [x["answer"]["ticket"]["text"] for x in got["helpdesk_get_ticket"]] == ["", "refund LKO-3"]
+    assert "orders_get" not in got and "exceeds_remaining" in got["payments_refund"][0]["error"]

@@ -46,6 +46,11 @@ Results come back already unwrapped (the `response` part), as dicts/lists. A too
 `appkit.world.WorldError` (`.retryable` tells if it may pass): let retryable ones propagate (the runtime
 retries the whole delivery with backoff), catch the others and decide.
 
+One record can come in several shapes: compare **all** samples of a tool, not just the first. The same fact may be at
+two levels (`text` beside `ticket`, and inside it), and one of them may be empty: take the one that is not empty. Amounts
+may be integer cents in one field and euro strings ("12.50") in another: convert once, in one helper. Handle a record
+without the optional parts (no item lines, no linked id) without giving up on the request.
+
 Where `context/samples/` has no example of a record (an order, a ticket, a subscription), its field names are in
 the tool's description. Read such fields through one helper that accepts the likely spellings (`id` or
 `ticket_id`, `customer` or `customer_id`, nested under the record's name or not), and find a linked record by the

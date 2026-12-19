@@ -84,6 +84,48 @@ async def explore(world: WorldClient, seeds: list[dict] | None = None) -> dict:
     return {"tools": tools, "read_tools": reads, "samples": samples}
 
 
+def _shape(v: Any) -> Any:
+    """What a record looks like, values aside: keys, types, and whether a text is empty."""
+    if isinstance(v, dict):
+        return tuple(sorted((k, _shape(x)) for k, x in v.items()))
+    if isinstance(v, list):
+        return ("list", *sorted({str(_shape(x)) for x in v}))
+    return (type(v).__name__, v in ("", None))
+
+
+def earlier_records(apps_dir: Path, product_id: str, want_texts: int = 30, want_shapes: int = 4) -> dict[str, list[dict]]:
+    """What the live services answered this client's earlier products (data/apps/<client>-<run>-cases.jsonl): for
+    each tool, one example of every shape of record or refusal, and of every different customer text. Larkspur
+    run 3's practice copy held none of the live ids, so the builder guessed the shapes, wrongly."""
+    prefix = product_id.rsplit("-", 1)[0] + "-"
+    out: dict[str, list[dict]] = {}
+    seen: set = set()
+    per: dict[tuple, int] = {}
+    files = [f for f in sorted(apps_dir.glob(f"{prefix}*-cases.jsonl"), key=lambda f: -f.stat().st_mtime)
+             if not f.name.startswith(product_id)]
+    for f in files[:3]:
+        for line in f.read_text(encoding="utf-8").splitlines():
+            try:
+                r = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            tool, ans, err = r.get("tool"), r.get("answer"), str(r.get("error") or "")
+            if not tool or (ans is None and (not err or re.search(r"timed out|HTTP 5|connect|transport", err))):
+                continue
+            text = _has_text(ans)
+            shape = (tool, str(_shape(ans)) if ans is not None else re.sub(r"\d+", "#", err))
+            sig = (*shape, re.sub(r"[A-Z]{2,5}-\d+", "#", str(ans.get("text") or ans)) if text else "")
+            per[shape] = per.get(shape, 0)
+            limit = want_texts if text else want_shapes
+            if (text and sig in seen) or per[shape] >= (limit if text else 1) or len(out.get(tool, [])) >= limit:
+                continue
+            seen.add(sig)
+            per[shape] += 1
+            out.setdefault(tool, []).append({"args": r.get("args"), **({"answer": ans} if ans is not None else {"error": err[:300]}),
+                                             "from": "the live service, an earlier run"})
+    return out
+
+
 def _spread(seeds: list[dict]) -> list[dict]:
     """Seeds reordered so that different kinds of id (LK-1, LR-5, ...) come first, not five of one kind."""
     groups: dict[str, list[dict]] = {}

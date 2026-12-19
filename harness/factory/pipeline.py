@@ -26,7 +26,7 @@ from ..config import ROOT
 from ..discovery import HALDEN_QUESTIONS, MAX_QUESTIONS, _people, run_discovery
 from ..world import WorldClient
 from . import builder, examiner, models
-from .explore import blind_tools, explore, ids_in_text, probe_channels, save_found, scaffold
+from .explore import blind_tools, earlier_records, explore, ids_in_text, probe_channels, save_found, scaffold
 from .mold import change_mold, follow_up_questions, questions, write_mold
 from .repo import ProductRepo, write_json
 
@@ -138,6 +138,12 @@ async def _wait_for_app_token(p: "OrderPipeline", order: dict) -> None:
         rec["note"] = f"the world answers the app token (after {tries} tries, {asyncio.get_running_loop().time() - t0:.0f} s)"
 
 
+def _add_records(found: dict, live: dict) -> None:
+    """Records of earlier runs go before the practice copy's: they are what the product will meet."""
+    for tool, items in live.items():
+        found["samples"][tool] = items + [x for x in found["samples"].get(tool, []) if "answer" in x]
+
+
 async def _discover(p: "OrderPipeline", order: dict, world: "WorldClient", fdir: Path, tr: Path) -> tuple:
     """The brief, the services and the people's answers. Kept on disk: the questions are asked once per order."""
     pid = order["product_id"]
@@ -151,6 +157,8 @@ async def _discover(p: "OrderPipeline", order: dict, world: "WorldClient", fdir:
         seeds = p.store.payloads_for_client(pid)
         found = await explore(world, seeds)
         found["payloads"] = p.store.payload_examples(pid)
+        live = earlier_records(p.settings.data_dir / "apps", pid)
+        _add_records(found, live)
         save_found(fdir / "found.json", found)
         save_found(fdir / "view.json", view)
         rec["note"] = (f"{len(found['tools'])} product tools, {len(found['read_tools'])} read-only, "
@@ -198,6 +206,7 @@ async def _discover(p: "OrderPipeline", order: dict, world: "WorldClient", fdir:
         named = ids_in_text(texts)
         if named and blind_tools(found):
             found = {**await explore(world, named + seeds), "payloads": found["payloads"]}
+            _add_records(found, earlier_records(p.settings.data_dir / "apps", pid))
         texts.append(str(((view or {}).get("scenario") or {}).get("instruction_md") or ""))
         found["channels"] = await probe_channels(world, found, texts)
         save_found(fdir / "found.json", found)

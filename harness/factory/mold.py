@@ -44,12 +44,15 @@ def _tools_digest(found: dict) -> str:
     return json.dumps(out, ensure_ascii=False)[:30000] + note
 
 
-def _samples_digest(found: dict, limit: int = 20000) -> str:
+def _samples_digest(found: dict, limit: int = 40000) -> str:
     out = {}
     for name, items in (found.get("samples") or {}).items():
         ok = [i for i in items if "answer" in i]
         if ok:   # records with customer text: several, so the rules and checks meet how customers really write
-            out[name] = ok[:8] if _has_text(ok[0]["answer"]) else ok[:2]
+            out[name] = ok[:30] if _has_text(ok[0]["answer"]) else ok[:4]
+        refused = [i for i in items if "error" in i and i.get("from")]
+        if refused:
+            out[f"{name}: refusals seen"] = refused[:3]
     if found.get("payloads"):
         out["delivery payloads seen in earlier runs"] = found["payloads"]
     s = json.dumps(out, ensure_ascii=False, default=str)
@@ -151,6 +154,12 @@ Requirements for the mold:
   and webhook events such as approval decisions) the brief or people mention.
 - Money in the services' units (read the schemas).
 - Never invent a channel, person or id. A policy value for a channel is one the people named, spelled as tested.
+- Prefer the records: when a price, date or status is in a record (an order's item lines, for example), the rule names
+  that field. Customers quote amounts and items loosely ("a meal", "the sides"): match them to the lines by name or
+  kind, and when every line that fits has the same price, that is the price. Ask the customer only when the records
+  leave two different answers.
+- An unclear or unsafe request that a person must see is posted to a channel the people named for that subject, if
+  there is one. The customer still gets a reply.
 - Public policy pages can be out of date: where a person says otherwise, the person wins; say so in the reason.
 - Ids, weeks and dates passed to a service use the exact format seen in payloads, samples or people's answers.
 - If a record type has no sample, say in "unanswered" which of its field names are assumed.
