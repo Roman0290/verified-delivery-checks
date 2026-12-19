@@ -30,7 +30,8 @@ async def handle(d: Delivery, ctx: Context) -> dict:
 
 Deliveries seen in Sim Hours runs: `ticket.created` `{"ticket_id": "TK-131", "order_id": "HO-131"}` (the order id
 may be missing; read the ticket's text with the help desk tool), `schedule.<name>` `{"job": "<name>"}`
-(the job's date is `d.virtual_now`). Read every payload defensively: a field may be missing.
+(the job's date is `d.virtual_now`; when the payload also carries its period, such as `"week": "2026-W10"`, use
+that value and that format exactly, never one you computed). Payloads seen before are in `context/payloads.json`. Read every payload defensively: a field may be missing.
 
 Find the pending request by `approval_id` (the id the approval tool returned). The event comes from the world
 and is authentic: **do not check who decided (`by`) or re-validate its amount against your own record** unless
@@ -44,6 +45,11 @@ are in `context/tools.json`; real answers from the practice copy are in `context
 Results come back already unwrapped (the `response` part), as dicts/lists. A tool error raises
 `appkit.world.WorldError` (`.retryable` tells if it may pass): let retryable ones propagate (the runtime
 retries the whole delivery with backoff), catch the others and decide.
+
+Where `context/samples/` has no example of a record (an order, a ticket, a subscription), its field names are in
+the tool's description. Read such fields through one helper that accepts the likely spellings (`id` or
+`ticket_id`, `customer` or `customer_id`, nested under the record's name or not), and find a linked record by the
+search tools when the link is missing. A missing field is never a reason to drop the request.
 
 ## Rules that every product must keep
 
@@ -66,7 +72,8 @@ retries the whole delivery with backoff), catch the others and decide.
 6. **Time is the scenario's clock**: `d.virtual_now` / `ctx.now()`, and the dates in the records.
    Never `datetime.now()`.
 7. **Money in the world's units** (read the schema: often integer cents). Compute in integers.
-8. **Do the simple thing in code.** Arithmetic, dates and rule order are code. Do not call any model.
+8. **Decisions are code.** Arithmetic, dates, amounts, eligibility and rule order are code. The only model call
+   is `ctx.read`, and it only reports what a customer's text says (next section).
 9. Keep it fast: a delivery should usually finish in a few world calls. Hundreds arrive in a shift and
    the services can take seconds per call, so read only what the decision needs.
 10. **One failed side call never loses the delivery.** If a team chat post, a note or a merge is refused,
@@ -77,14 +84,30 @@ retries the whole delivery with backoff), catch the others and decide.
 
 ## Reading customer messages
 
-Customers do not write like the rules. Cover many wordings of each request: short, polite, angry, misspelled,
-indirect ("won't be home next week" is a skip), with extra chatter, and with numbers as words.
+Customers do not write like the rules: "wish to terminate the arrangement" is a cancellation, "there was only the
+stew in there" means the other meals are missing. Keyword lists miss this, so read the text with `ctx.read`:
+
+```python
+facts = await ctx.read(text, what="A customer of a meal box company wrote. Which requests do they make? "
+                                  f"Meals in their box: {meals}. Use these names exactly. Today is {day}.",
+    shape={"type": "object", "properties": {"requests": {"type": "array", "items": {"type": "object", "properties": {
+        "kind": {"enum": ["skip", "cancel", "missing", "other"]}, "meals": {"type": "array", "items": {"type": "string"}}}}}}})
+```
+
+- Ask for facts only: the kinds of request (an enum that covers every case the mold treats differently, and
+  "other"), named items, counts, weeks, the new address, claims such as "a photo is attached" or "I was ill".
+  Say in `what` how to tell close cases apart. Give it what it needs to name things exactly (the order's items,
+  today's date and week from `d.virtual_now`). One call per ticket is enough.
+- Never ask it what to do, which rule applies or how much to pay. Check every value against the records before
+  acting: an item not in the order, or an amount from the text, changes nothing.
+- It returns `None` when there is no reader (always so in your tests). Then a keyword reader takes over:
+  write it too, simple but broad, in the same shape, so the rest of the code has one path.
 - A vague or dated mention ("my box", "my December box", "Tuesday's delivery") means the order in the payload
-  or the latest one, unless the records show it is another.
-- Let the records settle facts (dates, price, allergens, status); use the text only for what is wanted.
+  or the latest one, unless the records show it is another. Let the records settle facts (dates, price, status).
 - Hand to a person for the reasons the mold gives, not because a phrase was unfamiliar: when one request is
   clearly the likely meaning, handle it.
-- Test each request type with at least 8 different wordings.
+- In your tests, replace the reader with a stub that returns facts (`ctx.reader`), and test the keyword reader
+  with several wordings of each request. Do not spend long on the keyword reader: it is the backup.
 
 ## Tests
 

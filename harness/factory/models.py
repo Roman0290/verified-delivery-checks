@@ -120,7 +120,7 @@ def available() -> bool:
 def _cli_env(extra: dict[str, str] | None = None) -> dict[str, str]:
     """The CLI's environment: model service from Sim Hours when given; world tokens never."""
     env = {k: v for k, v in os.environ.items()
-           if not k.startswith(("SIMHOURS_RELAY", "SIMHOURS_SIGNING", "WORLD_", "GITHUB_TOKEN"))}
+           if not k.startswith(("SIMHOURS_RELAY", "SIMHOURS_SIGNING", "WORLD_", "GITHUB_TOKEN", "OPENROUTER_"))}
     base = os.environ.get("SIMHOURS_MODEL_ANTHROPIC_BASE_URL")
     key = os.environ.get("SIMHOURS_MODEL_API_KEY")
     if base and key:

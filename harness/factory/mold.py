@@ -14,6 +14,7 @@ from typing import Any
 
 from ..discovery import Question
 from . import models
+from .explore import _has_text
 from .repo import ProductRepo, write_json
 
 PLANNER_SYSTEM = ("You are the analyst of a software delivery harness. You read a client's order and what "
@@ -46,11 +47,20 @@ def _tools_digest(found: dict) -> str:
 def _samples_digest(found: dict, limit: int = 20000) -> str:
     out = {}
     for name, items in (found.get("samples") or {}).items():
-        ok = [i for i in items if "answer" in i][:1]
-        if ok:
-            out[name] = ok[0]
+        ok = [i for i in items if "answer" in i]
+        if ok:   # records with customer text: several, so the rules and checks meet how customers really write
+            out[name] = ok[:8] if _has_text(ok[0]["answer"]) else ok[:2]
+    if found.get("payloads"):
+        out["delivery payloads seen in earlier runs"] = found["payloads"]
     s = json.dumps(out, ensure_ascii=False, default=str)
     return s[:limit]
+
+
+def _no_records_note(found: dict) -> str:
+    if any("answer" in x and x.get("args") and _has_text(x["answer"]) for xs in (found.get("samples") or {}).values() for x in xs):
+        return ""
+    return ("We have no example record yet. Include one question that asks for an example ticket id and order id on the "
+            "practice copy, and make sure the rules' id and week formats are asked for.\n\n")
 
 
 # ---- discovery questions -------------------------------------------------------------------
@@ -70,7 +80,7 @@ Order and people:
 Services the app can use:
 {_tools_digest(found)[:12000]}
 
-Answer with a JSON list: [{{"persona_id": "...", "question": "...", "purpose": "<the rule or gap it settles>"}}]"""
+{_no_records_note(found)}Answer with a JSON list: [{{"persona_id": "...", "question": "...", "purpose": "<the rule or gap it settles>"}}]"""
     res = await models.run(prompt, stage="questions", cwd=cwd, system=PLANNER_SYSTEM, timeout_s=300,
                            max_usd=1.0, transcript=transcript)
     qs = []
@@ -142,12 +152,15 @@ Requirements for the mold:
 - Money in the services' units (read the schemas).
 - Never invent a channel, person or id. A policy value for a channel is one the people named, spelled as tested.
 - Public policy pages can be out of date: where a person says otherwise, the person wins; say so in the reason.
+- Ids, weeks and dates passed to a service use the exact format seen in payloads, samples or people's answers.
+- If a record type has no sample, say in "unanswered" which of its field names are assumed.
 - Do not invent restrictions nobody stated (who may approve, extra conditions on an event, limits on
   customers). A default fills a gap the app must decide; it never adds a check that blocks the normal path.
 - World events have fixed fields: approval.decided {{approval_id, subject, amount, decision approved|rejected,
   by, event_id}}; refund.settled {{refund_id, order_id, amount, status, event_id}}.
   Delivery payloads seen in Sim Hours: ticket.created {{"ticket_id", "order_id" (may be missing)}}: the text is
-read from the help desk; schedule.<name> {{"job": "<name>"}}.
+read from the help desk; schedule.<name> {{"job": "<name>"}}, often with the period it is for (a "week" or a
+date): use the payload's own value and format, and work it out from virtual_now only when it is missing.
 
 Answer with JSON only, this shape:
 {MOLD_SHAPE}"""

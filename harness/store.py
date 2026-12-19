@@ -204,6 +204,15 @@ class Store:
                                     (len(prefix), prefix, product_id, limit)).fetchall()
         return [json.loads(r["payload_json"]) for r in rows]
 
+    def payload_examples(self, product_id: str) -> dict[str, dict]:
+        """One payload of each delivery kind seen in earlier runs of the same client."""
+        prefix = product_id.rsplit("-", 1)[0] + "-"
+        with self._lock:
+            rows = self._db.execute("SELECT kind, max(payload_json) AS p FROM deliveries WHERE "
+                                    "substr(product_id, 1, ?) = ? AND product_id != ? GROUP BY kind",
+                                    (len(prefix), prefix, product_id)).fetchall()
+        return {r["kind"]: json.loads(r["p"]) for r in rows}
+
     def product_for_run(self, run_id: str) -> dict | None:
         """The product a run built (one product per run)."""
         return self._one("SELECT * FROM products WHERE run_id = ? ORDER BY created_at DESC LIMIT 1", run_id)

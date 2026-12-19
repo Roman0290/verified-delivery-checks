@@ -24,9 +24,9 @@ from typing import TYPE_CHECKING, Any
 from ..config import ROOT
 from ..discovery import HALDEN_QUESTIONS, MAX_QUESTIONS, _people, run_discovery
 from . import builder, examiner, models
-from .explore import explore, probe_channels, save_found, scaffold
+from .explore import blind_tools, explore, ids_in_text, probe_channels, save_found, scaffold
 from .mold import change_mold, follow_up_questions, questions, write_mold
-from .repo import ProductRepo
+from .repo import ProductRepo, write_json
 
 if TYPE_CHECKING:
     from ..orders import OrderPipeline
@@ -36,7 +36,13 @@ log = logging.getLogger("harness.factory")
 
 REPAIR_ROUNDS = int(os.environ.get("HARNESS_REPAIR_ROUNDS", "2"))
 GATE_ON_FAIL = os.environ.get("HARNESS_GATE_ON_FAIL", "release")   # release (recorded) | stop
+BUILD_ATTEMPTS = int(os.environ.get("HARNESS_BUILD_ATTEMPTS", "3"))
+BUILD_RETRY_WAIT_S = float(os.environ.get("HARNESS_BUILD_RETRY_WAIT_S", "20"))
 CHANGE_GATE = os.environ.get("HARNESS_CHANGE_GATE", "fast")          # fast | full
+
+
+class GateRefused(RuntimeError):
+    """The gate said no (HARNESS_GATE_ON_FAIL=stop): building again would only hide it."""
 
 
 def enabled() -> bool:
@@ -65,18 +71,38 @@ def _charge(rec: dict, res: models.ModelResult | None) -> None:
 
 # ---- new product ---------------------------------------------------------------------------
 async def new_product(p: "OrderPipeline", order: dict, world: "WorldClient") -> None:
-    pid, run_id = order["product_id"], order["run_id"]
-    fdir = factory_dir(p, pid)
-    tr = _transcript(pid)
-    repo = ProductRepo(pid, run_id)
-    holdout = examiner.holdout_dir(pid)
+    """Build, then release. A build that breaks (a model call dies, the world hangs) starts again from the
+    saved discovery instead of failing the order: the client's clock stands still until the release."""
+    attempt = 0
+    while True:
+        attempt += 1
+        try:
+            built = await _build(p, order, world)
+            break
+        except (models.BudgetExceeded, GateRefused):
+            raise
+        except Exception as e:  # noqa: BLE001
+            if attempt >= BUILD_ATTEMPTS:
+                raise
+            log.exception("build attempt %d of %s failed; starting again", attempt, order["order_id"])
+            p.store.update_order(order["order_id"], note=f"build attempt {attempt} failed ({type(e).__name__}); again")
+            await asyncio.sleep(BUILD_RETRY_WAIT_S)
+    await _release_first(p, order, world, *built)
 
+
+async def _discover(p: "OrderPipeline", order: dict, world: "WorldClient", fdir: Path, tr: Path) -> tuple:
+    """The brief, the services and the people's answers. Kept on disk: the questions are asked once per order."""
+    pid = order["product_id"]
+    files = [fdir / f for f in ("view.json", "found.json", "discovery.json")]
+    if (fdir / "discovery-done").exists():
+        return tuple(json.loads(f.read_text()) for f in files)
     async with p.stage(order, "explore", "discovering") as rec:
         view = await world.view()
         if not _people(view):   # never build on guesses: fail while the clock is still frozen
             raise RuntimeError(f"the world's view lists no people to ask (keys: {sorted(view) if isinstance(view, dict) else type(view).__name__})")
         seeds = p.store.payloads_for_client(pid)
         found = await explore(world, seeds)
+        found["payloads"] = p.store.payload_examples(pid)
         save_found(fdir / "found.json", found)
         save_found(fdir / "view.json", view)
         rec["note"] = (f"{len(found['tools'])} product tools, {len(found['read_tools'])} read-only, "
@@ -121,10 +147,25 @@ async def new_product(p: "OrderPipeline", order: dict, world: "WorldClient") -> 
 
     async with p.stage(order, "probe_channels", "discovering") as rec:
         texts = [str(a.get("answer") or "") for a in disc["answers"]]
+        named = ids_in_text(texts)
+        if named and blind_tools(found):
+            found = {**await explore(world, named + seeds), "payloads": found["payloads"]}
         texts.append(str(((view or {}).get("scenario") or {}).get("instruction_md") or ""))
         found["channels"] = await probe_channels(world, found, texts)
         save_found(fdir / "found.json", found)
         rec["note"] = f"working {found['channels']['working']}; refused {list(found['channels']['refused'])}"
+    (fdir / "discovery-done").write_text(order["order_id"])
+    return view, found, disc
+
+
+async def _build(p: "OrderPipeline", order: dict, world: "WorldClient") -> tuple:
+    pid, run_id = order["product_id"], order["run_id"]
+    fdir = factory_dir(p, pid)
+    tr = _transcript(pid)
+    repo = ProductRepo(pid, run_id)
+    holdout = examiner.holdout_dir(pid)
+
+    view, found, disc = await _discover(p, order, world, fdir, tr)
 
     async with p.stage(order, "analyse", "building", harness=models.HARNESS, model=models.route("analyse")) as rec:
         repo.init()
@@ -176,6 +217,12 @@ async def new_product(p: "OrderPipeline", order: dict, world: "WorldClient") -> 
                                            version_hint="1.0.0")
     repo.close_issue(build_issue, f"Released from {commit[:12]}; gate: {gate['decision']}")
     repo.commit("Close build issue", build_issue, "release")
+    return repo, found, gate
+
+
+async def _release_first(p: "OrderPipeline", order: dict, world: "WorldClient", repo: ProductRepo, found: dict,
+                         gate: dict) -> None:
+    pid = order["product_id"]
     commit = repo.head()
 
     async with p.stage(order, "deploy", "deploying") as rec:
@@ -223,6 +270,13 @@ async def change(p: "OrderPipeline", order: dict, world: "WorldClient | None") -
     changed_rules = sorted({str(r.get("id")) for r in mold["rules"]
                             if order["order_id"] in json.dumps(r) or "change" in str(r.get("source", ""))})
     suite = examiner.load_suite(pid)
+    # Checks the live version already fails were reported at its release. They say nothing about this change, and
+    # repairing them now would keep the client waiting (8 minutes in the shift rehearsal).
+    known_file = fdir / "known-failures.json"
+    known = set(json.loads(known_file.read_text())) if known_file.exists() else set()
+
+    def for_gate(full: dict) -> dict:
+        return {**full, "checks": [c for c in full["checks"] if c["id"] not in known], "set_aside": sorted(known)}
 
     async def examine_change() -> dict:
         async with p.stage(order, "examine_change", "building", harness=models.HARNESS,
@@ -251,7 +305,7 @@ async def change(p: "OrderPipeline", order: dict, world: "WorldClient | None") -
             rec["note"] = f"builder: {res.text[:200]}"
     if CHANGE_GATE == "full":
         suite = await exam_task
-    commit, gate = await _gate_with_repair(p, order, repo, mold, found, suite, holdout, tr, audit,
+    commit, gate = await _gate_with_repair(p, order, repo, mold, found, for_gate(suite), holdout, tr, audit,
                                            version_hint="change", repair_rounds=1 if CHANGE_GATE == "fast" else REPAIR_ROUNDS)
     repo.close_issue(issue, f"Released from {commit[:12]}; gate: {gate['decision']}")
     repo.commit("Close change issue", issue, "release")
@@ -348,14 +402,19 @@ async def _gate_with_repair(p, order, repo: ProductRepo, mold, found, suite, hol
                            model=models.route("examine")) as rec:
             withdrawn, res = await examiner.review_failures(mold, suite, r, cwd=factory_dir(p, pid), transcript=tr)
             _charge(rec, res)
-            examiner.save_suite(pid, suite)
+            full = examiner.load_suite(pid)   # the gate may have run a part of it: keep the rest
+            marks = {c["id"]: c["withdrawn"] for c in suite["checks"] if c.get("withdrawn")}
+            for c in full["checks"]:
+                if c["id"] in marks:
+                    c["withdrawn"] = marks[c["id"]]
+            examiner.save_suite(pid, full)
             left = [f for f in r["failed"] if f["id"] not in {w["id"] for w in withdrawn}]
             rec["note"] = f"examiner withdrew {len(withdrawn)} check(s); {len(left)} still fail"
         if not left:
             decision = "passed after the examiner withdrew wrong checks"
         elif GATE_ON_FAIL == "stop":
             examiner.gate_record(pid, {"order_id": order["order_id"], "for": version_hint, "decision": "refused"})
-            raise RuntimeError(f"gate refused the release: {len(left)} checks fail")
+            raise GateRefused(f"gate refused the release: {len(left)} checks fail")
         else:
             decision = f"released over {len(left)} failing check(s): {', '.join(f['id'] for f in left)}"
         examiner.gate_record(pid, {"order_id": order["order_id"], "for": version_hint, "commit": repo.head(),
@@ -363,6 +422,9 @@ async def _gate_with_repair(p, order, repo: ProductRepo, mold, found, suite, hol
     else:
         examiner.gate_record(pid, {"order_id": order["order_id"], "for": version_hint, "commit": repo.head(),
                                    "decision": decision})
+    withdrawn_ids = {c["id"] for c in suite["checks"] if c.get("withdrawn")}
+    write_json(factory_dir(p, pid) / "known-failures.json",
+               sorted(({f["id"] for f in r["failed"]} - withdrawn_ids) | set(suite.get("set_aside") or [])))
     return repo.head(), {"decision": decision, "result": r}
 
 

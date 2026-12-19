@@ -250,3 +250,97 @@ def test_factory_client_waits_out_a_hung_world(tmp_path):
     c = OrderPipeline._factory_client(p, order)
     assert c.retry_budget_s >= 600 and c.max_attempts * 8 >= 300
     asyncio.run(c.aclose())
+
+
+def test_explore_follows_search_results_and_reads_several_tickets():
+    """Run 1 saw no order, ticket or subscription: search tools were never called and lists of ids were ignored."""
+    from harness.factory.explore import explore, ids_in_text
+    from harness.world import WorldToolError
+
+    def tool(name, arg):
+        return {"name": name, "inputSchema": {"type": "object", "properties": {arg: {"type": "string"}}, "required": [arg]}}
+
+    class World:
+        async def list_tools(self):
+            return [tool("orders_search", "customer"), tool("helpdesk_search", "query"), tool("helpdesk_get_ticket", "ticket_id"),
+                    tool("orders_get", "order_id"), tool("orders_get_subscription", "subscription_id")]
+
+        async def call(self, name, args):
+            v = next(iter(args.values()))
+            if not v.startswith(("LP", "c-")):
+                raise WorldToolError(f"{name}: unknown")
+            return {"helpdesk_get_ticket": {"ticket": {"id": v, "customer": "c-1", "order_id": "LPO-1", "text": "hi"}},
+                    "orders_get": {"order": {"id": v, "subscription_id": "LPS-1"}},
+                    "orders_get_subscription": {"subscription": {"id": v, "meals": ["a"]}},
+                    "orders_search": {"order_ids": ["LPO-1", "LPO-2"]},
+                    "helpdesk_search": {"ticket_ids": [f"LP-{i}" for i in range(1, 9)]}}[name]
+    found = asyncio.run(explore(World(), ids_in_text(["try ticket LP-1"]) + [{"ticket_id": "LK-1"}]))
+    good = {n: sum("answer" in x for x in xs) for n, xs in found["samples"].items()}
+    assert set(good) == {"orders_search", "helpdesk_search", "helpdesk_get_ticket", "orders_get", "orders_get_subscription"}
+    assert all(good.values()) and good["helpdesk_get_ticket"] >= 5
+
+
+def test_a_broken_build_starts_again(monkeypatch):
+    from types import SimpleNamespace
+    from harness.factory import pipeline
+    tries, released = [], []
+
+    async def build(p, order, world):
+        tries.append(1)
+        if len(tries) == 1:
+            raise RuntimeError("model call died")
+        return ("repo", {}, {})
+
+    async def release(p, order, world, *a):
+        released.append(a)
+    monkeypatch.setattr(pipeline, "_build", build)
+    monkeypatch.setattr(pipeline, "_release_first", release)
+    monkeypatch.setattr(pipeline, "BUILD_RETRY_WAIT_S", 0)
+    p = SimpleNamespace(store=SimpleNamespace(update_order=lambda *a, **k: None))
+    asyncio.run(pipeline.new_product(p, {"order_id": "o"}, None))
+    assert len(tries) == 2 and len(released) == 1
+
+
+def test_empty_search_results_are_not_records():
+    from harness.factory.explore import blind_tools
+    found = {"tools": [{"name": "helpdesk_search", "inputSchema": {"required": ["query"]}},
+                       {"name": "orders_get", "inputSchema": {"required": ["order_id"]}}, {"name": "policy_list"}],
+             "read_tools": ["helpdesk_search", "orders_get", "policy_list"],
+             "samples": {"helpdesk_search": [{"args": {"query": "x"}, "answer": {"ticket_ids": []}}],
+                         "orders_get": [{"args": {"order_id": "o"}, "answer": {"order": {"id": "o"}}}]}}
+    assert blind_tools(found) == ["helpdesk_search"]
+
+
+def test_reader_checks_the_shape_and_falls_back(product):
+    """The reader returns facts that fit the shape, the same answer for the same text, and None without a key."""
+    import sys
+    import httpx
+    repo, _, _ = product
+    sys.path.insert(0, str(repo.path))
+    try:
+        from harness.factory.template.appkit import State
+        from harness.factory.template.appkit.reader import Reader
+    finally:
+        sys.path.remove(str(repo.path))
+    shape = {"type": "object", "properties": {"kind": {"enum": ["skip", "cancel"]}}}
+    answers = ['{"kind": "refund 500"}', '```json {"kind": "cancel"} ```', '{"kind": "skip"}']
+    calls = []
+
+    def reply(request):
+        calls.append(request)
+        return httpx.Response(200, json={"choices": [{"message": {"content": answers[len(calls) - 1]}}]})
+
+    async def go():
+        r = Reader(State(str(repo.path / "reads.db")), key="k", http=httpx.AsyncClient(transport=httpx.MockTransport(reply)))
+        first = await r.read("please stop it all", "What do they want?", shape)
+        again = await r.read("please stop it all", "What do they want?", shape)
+        none = await Reader(None, key="").read("x", "y", shape)
+        return first, again, none
+    assert asyncio.run(go()) == ({"kind": "cancel"}, {"kind": "cancel"}, None)
+    assert len(calls) == 2
+
+
+def test_the_builder_never_gets_the_readers_key(monkeypatch):
+    from harness.factory import models
+    monkeypatch.setenv("OPENROUTER_API_KEY", "secret")
+    assert "OPENROUTER_API_KEY" not in models._cli_env()

@@ -24,7 +24,9 @@ log = logging.getLogger("harness.factory.explore")
 TEMPLATE = Path(__file__).resolve().parent / "template"
 HARNESS_WORLD = Path(__file__).resolve().parent.parent / "world.py"
 NOT_FOR_APPS = CONTROL_TOOLS | {"view"}
-MAX_CALLS = 40
+MAX_CALLS = 120
+MAX_IDS = 12      # candidate values kept per id name
+WANT_TEXTS = 8    # tickets are worth more samples than other records: they show how customers write
 
 
 async def explore(world: WorldClient, seeds: list[dict] | None = None) -> dict:
@@ -37,7 +39,7 @@ async def explore(world: WorldClient, seeds: list[dict] | None = None) -> dict:
     by_name = {t["name"]: t for t in tools}
     samples: dict[str, list[dict]] = {}
     ids: dict[str, list[str]] = {}
-    for seed in seeds or []:
+    for seed in _spread(seeds or []):
         _harvest(seed, ids)
     calls = 0
 
@@ -61,22 +63,60 @@ async def explore(world: WorldClient, seeds: list[dict] | None = None) -> dict:
             props = schema.get("properties") or {}
             required = list(schema.get("required") or [])
             tried = samples.get(name, [])
-            if sum("answer" in x for x in tried) >= 3 or len(tried) >= 5:
+            want = WANT_TEXTS if any(_has_text(x.get("answer")) for x in tried) else 3
+            if sum("answer" in x for x in tried) >= want or len(tried) >= MAX_IDS:
                 continue
             if not required:
                 if name not in samples:
                     await call(name, {})
                 continue
-            args = {}
-            for r in required:
-                v = _value_for(r, props.get(r) or {}, ids, name, len(tried))
-                if v is None:
+            while calls < MAX_CALLS:
+                tried = samples.get(name, [])
+                want = WANT_TEXTS if any(_has_text(x.get("answer")) for x in tried) else 3
+                if sum("answer" in x for x in tried) >= want or len(tried) >= MAX_IDS:
                     break
-                args[r] = v
-            else:
-                if all(s.get("args") != args for s in samples.get(name, [])):
-                    await call(name, args)
+                args = {}
+                for r in required:
+                    v = _value_for(r, props.get(r) or {}, ids, name, len(tried))
+                    if v is None:
+                        break
+                    args[r] = v
+                if len(args) < len(required) or any(x.get("args") == args for x in tried):
+                    break
+                await call(name, args)
     return {"tools": tools, "read_tools": reads, "samples": samples}
+
+
+def _spread(seeds: list[dict]) -> list[dict]:
+    """Seeds reordered so that different kinds of id (LK-1, LR-5, ...) come first, not five of one kind."""
+    groups: dict[str, list[dict]] = {}
+    for x in seeds:
+        groups.setdefault(re.sub(r"\d+", "#", json.dumps(x, sort_keys=True, default=str)), []).append(x)
+    out = []
+    while any(groups.values()):
+        out += [g.pop(0) for g in groups.values() if g]
+    return out
+
+
+def _has_text(answer: Any) -> bool:
+    return isinstance(answer, dict) and (isinstance(answer.get("text"), str) or any(
+        isinstance(v, dict) and isinstance(v.get("text"), str) and "customer" in v for v in answer.values()))
+
+
+def blind_tools(found: dict) -> list[str]:
+    """Read tools that take an argument and gave no record: never called, only errors, or only empty lists."""
+    def record(x: dict) -> bool:
+        a = x.get("answer")
+        return bool(a) and not (isinstance(a, dict) and all(v in ([], {}, None, "", 0, False) for v in a.values()))
+    by_name = {t.get("name"): t for t in found.get("tools", [])}
+    return [n for n in found.get("read_tools", []) if ((by_name.get(n) or {}).get("inputSchema") or {}).get("required")
+            and not any(record(x) for x in found.get("samples", {}).get(n, []))]
+
+
+def ids_in_text(texts: list[str]) -> list[dict]:
+    """Record ids people wrote in their answers ("try LK-900"), as seeds: each is tried as a ticket, an order, ..."""
+    found = dict.fromkeys(m for t in texts for m in re.findall(r"\b[A-Za-z]{2,6}-\d{1,6}\b", t or ""))
+    return [{"ticket_id": x, "order_id": x, "subscription_id": x, "customer_id": x} for x in list(found)[:8]]
 
 
 def _harvest(value: Any, ids: dict[str, list[str]], parent: str = "") -> None:
@@ -85,8 +125,12 @@ def _harvest(value: Any, ids: dict[str, list[str]], parent: str = "") -> None:
             if isinstance(v, (str, int)) and (k == "id" or k.endswith("_id") or k in ("email", "customer", "slug")):
                 key = f"{parent}_id" if k == "id" and parent else k
                 lst = ids.setdefault(key, [])
-                if str(v) not in lst and len(lst) < 5:
+                if v != "" and str(v) not in lst and len(lst) < MAX_IDS:
                     lst.append(str(v))
+            elif isinstance(v, list) and v and all(isinstance(x, str) for x in v) and re.search(r"(_ids|^ids|tickets|orders|subscriptions|customers)$", k):
+                base = k.removesuffix("_ids").rstrip("s") if k != "ids" else (parent or "id")
+                for x in v:   # a search answers a list of ids
+                    _harvest({f"{base}_id": x}, ids)
             else:
                 _harvest(v, ids, k.rstrip("s"))
     elif isinstance(value, list):
@@ -125,9 +169,11 @@ def _value_for(arg: str, schema: dict, ids: dict[str, list[str]], tool: str, nth
     if schema.get("type") == "integer":
         return 30 if re.search(r"day", arg) else None
     cands = ids.get(arg)
+    if arg in ("query", "q", "search"):   # a search takes an id: an order's, then a customer's
+        cands = (ids.get("order_id") or [])[:2] + (ids.get("customer") or ids.get("customer_id") or [])[:2]
     if not cands:
         stem = arg.removesuffix("_id")
-        cands = ids.get(f"{stem}_id") or next((v for k, v in ids.items() if stem and stem in k), None)
+        cands = ids.get(f"{stem}_id") or ids.get(stem) or next((v for k, v in ids.items() if stem and stem in k), None)
     if not cands and arg in ("id", "slug", "name"):
         prefix = tool.split("_")[0]
         cands = next((v for k, v in ids.items() if k.startswith(prefix)), None)
@@ -148,6 +194,7 @@ def scaffold(repo: ProductRepo, found: dict) -> None:
     write_json(repo.path / "context" / "tools.json", found.get("tools", []))
     write_json(repo.path / "context" / "read_tools.json", found.get("read_tools", []))
     write_json(repo.path / "context" / "channels.json", found.get("channels") or {"working": [], "refused": {}})
+    write_json(repo.path / "context" / "payloads.json", found.get("payloads") or {})
     for name, items in (found.get("samples") or {}).items():
         write_json(repo.path / "context" / "samples" / f"{name}.json", items)
 

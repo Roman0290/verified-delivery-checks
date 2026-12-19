@@ -30,6 +30,7 @@ from starlette.routing import Route
 
 import logic
 from appkit import Context, Delivery, State, Policies
+from appkit.reader import Reader
 from appkit.world import WorldClient, WorldError
 
 VERSION = os.environ.get("APP_VERSION", "0.0.0")
@@ -41,6 +42,7 @@ log = logging.getLogger("product")
 world: WorldClient | None = None
 state: State | None = None
 policies: Policies | None = None
+reader: Reader | None = None
 _work: dict[str, asyncio.Task] = {}
 
 
@@ -63,7 +65,7 @@ def _record_cases(client: WorldClient, path: Path) -> None:
 
 
 async def _startup() -> None:
-    global world, state, policies
+    global world, state, policies, reader
     read_tools = [t for t in os.environ.get("WORLD_READ_TOOLS", "").split(",") if t]
     world = WorldClient(os.environ["WORLD_MCP_URL"], os.environ["WORLD_APP_TOKEN"], label=f"app-{VERSION}",
                         timeout_s=float(os.environ.get("APP_CALL_TIMEOUT_S", "25")),
@@ -73,19 +75,22 @@ async def _startup() -> None:
     if os.environ.get("APP_CASE_LOG"):
         _record_cases(world, Path(os.environ["APP_CASE_LOG"]))
     state = State(os.environ.get("APP_STATE_DB", "state.db"))
+    reader = Reader(State(os.environ["APP_READ_CACHE"]) if os.environ.get("APP_READ_CACHE") else state)
     policies = Policies(json.loads(os.environ.get("APP_POLICY_SCHEDULE") or "[]"))
 
 
 async def _shutdown() -> None:
     if world is not None:
         await world.aclose()
+    if reader is not None:
+        await reader.aclose()
 
 
 async def _handle(body: dict) -> dict:
     d = Delivery(request_id=str(body.get("request_id") or ""), kind=str(body.get("kind") or ""),
                  virtual_now=str(body.get("virtual_now") or ""), payload=body.get("payload") or {})
     ctx = Context(world=world, state=state, policies=policies, product_id=PRODUCT_ID, version=VERSION,
-                  virtual_now=d.virtual_now)
+                  virtual_now=d.virtual_now, reader=reader)
     loop = asyncio.get_running_loop()
     t0, attempt = loop.time(), 0
     while True:

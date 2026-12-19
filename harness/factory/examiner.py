@@ -105,7 +105,7 @@ decide; leave out argument values the rules do not fix (free text, ids the app m
 arrives as its own step: kind "approval.decided", payload {{"approval_id": <the id from the scripted approval
 answer>, "subject": "...", "amount": <amount>, "decision": "approved"|"rejected", "by": "<a person id>",
 "event_id": "<unique>"}} (these field names are fixed by the contract; refund.settled has refund_id, order_id,
-amount, status, event_id). Delivery payloads seen in Sim Hours: ticket.created {{"ticket_id", "order_id" (may be missing)}}: the text is read from the help desk; schedule.<name> {{"job": "<name>"}}. Script the help desk's answer for the ticket.
+amount, status, event_id). Delivery payloads seen in Sim Hours: ticket.created {{"ticket_id", "order_id" (may be missing)}}: the text is read from the help desk; schedule.<name> {{"job": "<name>"}}, often with the period it is for ("week" or a date), which the app must use as given. Script the help desk's answer for the ticket.
 Payloads of other kinds: use the fields the mold's delivery_kinds name.
 
 The mold (rules and policy values):
@@ -240,7 +240,7 @@ async def _start_app(code_dir: Path, tmp: Path, token: str, world_url: str, foun
     env = {k: v for k, v in os.environ.items() if not k.startswith(("SIMHOURS_", "WORLD_", "GITHUB_"))}
     env.update({"PORT": str(port), "APP_VERSION": "check", "PRODUCT_ID": product_id, "WORLD_MCP_URL": world_url,
                 "WORLD_APP_TOKEN": token, "WORLD_READ_TOOLS": ",".join(found.get("read_tools", [])),
-                "APP_STATE_DB": str(tmp / f"{token}.db"),
+                "APP_STATE_DB": str(tmp / f"{token}.db"), "APP_READ_CACHE": str(tmp.parent / f"reads-{product_id}.db"),
                 "APP_POLICY_SCHEDULE": json.dumps([{"from": None, "file": pol}]),
                 "APP_RETRY_BUDGET_S": "8", "APP_DELIVERY_RETRY_BUDGET_S": "20", "APP_CALL_TIMEOUT_S": "5",
                 "PYTHONPATH": str(code_dir)})

@@ -5,6 +5,7 @@
 ctx.world.call(tool, args, idempotency_key=...)   live services; changing calls need a key
 ctx.key(*parts)                                    a stable idempotency key from business ids (never request_id)
 ctx.policy / ctx.policy_at(when)                   the policy in force (policy/vN.json, by virtual time)
+await ctx.read(text, what=..., shape=...)          facts from a customer's free text, read by a small model (or None)
 ctx.state.get/put/claim(ns, key, ...)              durable state shared by every version of this product
 ctx.virtual_now / ctx.now()                        the scenario's clock (never the machine's)
 """
@@ -106,6 +107,11 @@ class Context:
     product_id: str
     version: str
     virtual_now: str
+    reader: Any = None
+
+    async def read(self, text: str, what: str, shape: dict) -> dict | None:
+        """What the customer's text says, in the given shape (a JSON schema). None: no reader, use keywords."""
+        return await self.reader.read(text, what, shape) if self.reader is not None else None
 
     @property
     def policy(self) -> dict:
