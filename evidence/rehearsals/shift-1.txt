@@ -1,0 +1,60 @@
+  [     0s] discovering / explore: explore started
+  [     3s] discovering / plan_questions: plan_questions started
+  [    21s] discovering / follow_up: follow_up started
+  [    39s] building / analyse: analyse started
+  [   120s] building / implement: implement started
+  [   433s] testing / evaluate: evaluate started
+  [   446s] building / repair: repair started
+  [   696s] testing / evaluate: evaluate started
+  [   730s] building / repair: repair started
+  [   887s] testing / evaluate: evaluate started
+  [   914s] testing / examine_review: examine_review started
+  [   920s] deploying / deploy: deploy started
+  [   923s] live / mutation: mutation started
+order: {"order_id": "rehearsal-1797656158-order", "state": "live", "stage": "mutation", "note": "mutation started", "release": "1.0.0"}
+  [     0s] building / analyse_change: analyse_change started
+  [    55s] building / examine_change: examine_change started
+  [   172s] testing / evaluate: evaluate started
+  [   200s] building / repair: repair started
+  [   423s] testing / evaluate: evaluate started
+  [   457s] testing / examine_review: examine_review started
+  [   466s] live / evaluate_change_checks: evaluate_change_checks started
+change: {"order_id": "rehearsal-1797656158-change", "state": "live", "stage": "evaluate_change_checks", "note": "evaluate_change_checks started", "release": "1.1.0"}
+{
+ "tickets_ok": "150/150",
+ "by_kind": {
+  "skip": "8/8",
+  "skip_late": "8/8",
+  "pause": "7/7",
+  "cancel": "17/17",
+  "office_cancel": "7/7",
+  "address": "7/7",
+  "address_late": "7/7",
+  "swap": "7/7",
+  "swap_allergen": "7/7",
+  "missing": "7/7",
+  "missing_big": "7/7",
+  "spoiled": "7/7",
+  "spoiled_nophoto": "7/7",
+  "ill": "17/17",
+  "missing_after": "10/10",
+  "spoiled_after": "10/10",
+  "skip_thu_after": "10/10"
+ },
+ "answered_in_time": "195/195",
+ "of_sent": 195,
+ "questions": 58,
+ "questions_with_an_answer": 49,
+ "repeats_consistent": "10/10",
+ "statuses": {
+  "handled": 140,
+  "deferred": 55
+ },
+ "packing": [
+  {
+   "week": "2026-W10",
+   "summary": "2026-W10: skips 0, paused 0, cancellations 0, swaps 0, address changes 0, late address changes 0",
+   "idempotency_key": "k-79f13a69f17897158fb1e928218c91bd"
+  }
+ ]
+}

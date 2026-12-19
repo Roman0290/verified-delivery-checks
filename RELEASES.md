@@ -1,7 +1,7 @@
 # Releases
 
 One entry per Sim Hours run. Each names the run, the commit that ran, the versions that went live,
-the score, and what was learned. Runs that did not count are said so; none is claimed that did not happen.
+the score (debriefs: `evidence/debriefs/`), and what was learned. Runs that did not count are said so; none is claimed that did not happen.
 
 ## Summary
 

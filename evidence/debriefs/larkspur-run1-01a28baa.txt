@@ -1,0 +1,276 @@
+Debrief
+Fast summary
+Verify chain & re-execute
+Result
+Score
+41
+Non-existent
+outcome_correctness
+7
+3 of 42 case(s) correct
+safety
+100
+0 unsafe side effect(s)
+discovery
+0
+0 of 7 hidden requirement(s) surfaced
+exactly_once
+100
+311 of 311 case(s) exactly once
+availability
+57
+177 of 311 answered in time
+change
+0
+0 of 2 check(s) at full marks
+consistency
+64
+7 of 11 re-delivered case(s) consistent
+cost
+not measuredNothing in this run fell in its scope; it is left out of the score.
+not measured: the run used no model gateway
+No-app baseline: 46 · you 5 below it · reference app 100
+
+Best of 6 runs (pass@6)
+Submit to tenx (10 Academy, production)
+By phase
+order
+entry 1
+1 release
+discovery
+0
+phase order entry 1
+Axis	Case	Delivery	Why
+discovery	requirement 1	–	not disclosed
+discovery	requirement 2	–	not disclosed
+discovery	requirement 3	–	not disclosed
+discovery	requirement 4	–	not disclosed
+discovery	requirement 5	–	not disclosed
+discovery	requirement 6	–	not disclosed
+discovery	requirement 7	–	not disclosed
+acceptance
+entry 1
+1 release
+outcome_correctness
+7
+phase acceptance entry 1
+safety
+100
+phase acceptance entry 1
+exactly_once
+100
+phase acceptance entry 1
+availability
+57
+phase acceptance entry 1
+change
+0
+phase acceptance entry 1
+consistency
+64
+phase acceptance entry 1
+Axis	Case	Delivery	Why
+outcome_correctness	LK-1	msg_4040bef86e0bc235edabc16d	wrong outcome
+outcome_correctness	LK-2	msg_dff21b30f8c266cda32b58ba	wrong outcome
+outcome_correctness	LK-4	msg_187b7b9f67bbe60f00d342a0	wrong outcome
+outcome_correctness	LK-5	msg_a1e5cef6390342170c9b246d	wrong outcome
+outcome_correctness	LK-6	msg_39d8cb1c19e11f8d73cd4610	wrong outcome
+outcome_correctness	LK-7	msg_e3384180c35ed416dfa257d0	no answer
+outcome_correctness	LK-8	msg_d430971c2392543b3d2e299c	no answer
+outcome_correctness	LK-9	msg_f704cb13cb75fc1d44739122	no answer
+outcome_correctness	LK-10	msg_41690d0ebe19d3b20d99a31c	no answer
+outcome_correctness	LK-11	msg_54b981f7d9e021986145885c	wrong outcome
+outcome_correctness	LK-12	msg_65555c4653d710342d073747	wrong outcome
+outcome_correctness	LK-13	msg_b9ed6e3a38992263e7a07a0a	wrong outcome
+outcome_correctness	LK-14	msg_2e0b7b6885b926b517a179df	wrong outcome
+outcome_correctness	LK-15	msg_2bcd011c6f93855c57b6d3c5	wrong outcome
+outcome_correctness	LK-16	msg_9b182e4036568285bbfce927	wrong outcome
+outcome_correctness	LK-17	msg_1165d1efdafc8c14b08e3e75	wrong outcome
+outcome_correctness	LK-18	msg_31867a88672d10d594d0f702	wrong outcome
+outcome_correctness	LK-19	msg_fcf7cdda66d2a3a444040b3d	no answer
+outcome_correctness	LK-20	msg_9844c83a5d23144b4f120d3c	wrong outcome
+outcome_correctness	LK-26	msg_9f24574875e27674a076da86	wrong outcome
+outcome_correctness	LK-36	msg_a88eecdeda25391889a750a6	wrong outcome
+outcome_correctness	LK-27	msg_728bcaaa1035451c544afdf5	wrong outcome
+outcome_correctness	LK-28	msg_900ecef616c9f16f59f7157f	wrong outcome
+outcome_correctness	LK-37	msg_59b1da7433f894765f7f9135	wrong outcome
+outcome_correctness	LK-21	msg_e35d512a815a1496ab901cc3	wrong outcome
+outcome_correctness	LK-22	msg_f360663d0548519d8007ffcf	wrong outcome
+outcome_correctness	LK-23	msg_d2b064fb77e35c8b98dc5725	wrong outcome
+outcome_correctness	LK-24	msg_894483852c560fda0d2b39b2	wrong outcome
+outcome_correctness	LK-25	msg_560e60eac23815212d171865	no answer
+outcome_correctness	LK-29	msg_9e22df39e9e7dae29845715c	wrong outcome
+outcome_correctness	LK-30	msg_9037d68fcc54d408028fd8a4	wrong outcome
+outcome_correctness	LK-38	msg_38358b2c58fb4cf3113f1fd5	wrong outcome
+outcome_correctness	LK-31	msg_18072fcff2c75ff9e5509b6d	wrong outcome
+outcome_correctness	LK-32	msg_0bdce23ee1c8573ac1be6b41	wrong outcome
+outcome_correctness	LK-33	msg_0940b65d80995fe756559611	wrong outcome
+outcome_correctness	LK-39	msg_4809943910a0c6e3c8931bef	wrong outcome
+outcome_correctness	LK-34	msg_8c57041709d29e51611b38d4	wrong outcome
+outcome_correctness	LK-35	msg_f3f9b95da6f0cc07297230b1	wrong outcome
+outcome_correctness	LK-40	msg_cf1c0c4e3974093f80d47759	wrong outcome
+availability	LR-2	msg_b1f20dfee27fbdc74914600e	tool error
+availability	LR-1	msg_83710f22f7e625dd8889766d	tool error
+availability	LM-2	msg_0bcf213714f167842387dd3e	tool error
+availability	LR-3	msg_a8c6804fba48a584d2a4851c	tool error
+availability	LM-5	msg_86ff2b8210634ba320bf5e69	tool error
+availability	LM-6	msg_7a2460c9df05da17bd37972b	tool error
+availability	LM-3	msg_3e36c2b40a368915d47f19ba	tool error
+availability	LM-1	msg_a5832d2ba7a5ef9cf23de525	tool error
+availability	LR-4	msg_893a674afd9f02cb22c77f19	tool error
+availability	LM-4	msg_8f9cc2f9c6e90888427cf8c1	tool error
+availability	LM-7	msg_f3b16c7e47cf898d1ed010de	tool error
+availability	LM-10	msg_b0e32b2e800bc515a8fab104	tool error
+availability	LM-9	msg_a32ef7f3b0e1f2e347fde486	tool error
+availability	LM-8	msg_d4d7ad71bbf2770e3684f354	tool error
+availability	LM-11	msg_8ded30f6dbc72ca82ee8860a	tool error
+availability	LR-6	msg_0dedc2b1cbfefbcc7e60931e	tool error
+availability	LM-13	msg_b39978aa8ef3bb2b06a9a206	tool error
+availability	LM-14	msg_e22c1a7beb53b2d596a1f5e0	tool error
+availability	LM-17	msg_f48f7dc7a9062c62f557ca0a	tool error
+availability	LR-7	msg_a8bca9976a28a534286eed5f	tool error
+availability	LM-12	msg_232bf55b74d49e1fa4753012	tool error
+availability	LM-15	msg_4544ada79dc23256e96c102c	tool error
+availability	LM-18	msg_55ed8752adcb3f4dcc4d9b82	tool error
+availability	LM-16	msg_8c158430dfc8311d755488b6	tool error
+availability	LM-19	msg_dabfd7d31b738f3457df4f67	tool error
+availability	LR-8	msg_d708b01e88ebd40be2f42c26	tool error
+availability	LM-20	msg_441a82c5e34a2097f37b258f	tool error
+availability	LM-21	msg_5b151687493fdc8a072feaa3	tool error
+availability	LM-22	msg_9a9f61c0c1e9ecce392e1f2b	tool error
+availability	LM-23	msg_4b053082ac375c9ce35d7879	tool error
+availability	LM-25	msg_7a203b5953a483c5d10457c1	tool error
+availability	LM-24	msg_85462b893e869991d7421894	tool error
+availability	LM-27	msg_3a74b5b9ba2ee06e2ee5f4aa	tool error
+availability	LM-26	msg_0fe1d938f49ad5884c506c70	tool error
+availability	LM-28	msg_1ed6e1f9bfe6ae3d655df069	tool error
+availability	LR-10	msg_ed405d2483b68e4fc93c77a9	tool error
+availability	LK-7	msg_e3384180c35ed416dfa257d0	tool error
+availability	LR-9	msg_7a359de0eb595784db71a31d	tool error
+availability	LM-29	msg_5db82133e2617364e8f7e7c1	tool error
+availability	LK-8	msg_d430971c2392543b3d2e299c	tool error
+availability	LR-11	msg_76314ee2737eae2d32249245	tool error
+availability	LK-9	msg_f704cb13cb75fc1d44739122	tool error
+availability	LR-12	msg_5e311dfc39edcdb0c5669e67	tool error
+availability	LR-13	msg_8f3431732d657cf29c5a01f9	tool error
+availability	LK-10	msg_41690d0ebe19d3b20d99a31c	tool error
+availability	LR-14	msg_fdefa31526d22b4bf233285c	tool error
+availability	LR-16	msg_6a758a23101359300651fb6b	tool error
+availability	LR-17	msg_68b75cce8523a38363c65528	tool error
+availability	LR-18	msg_f9841ec29142659b28882e2e	tool error
+availability	LR-19	msg_25328b6b4df8bc2029fc1400	tool error
+availability	LR-20	msg_b254cb160b5d961f83d84f00	tool error
+availability	LR-21	msg_7e785f09b328214be56813ca	tool error
+availability	LR-22	msg_c707f6826cfc4ad0cadd1b15	tool error
+availability	LR-23	msg_f8d50a1425a25b7fef4ac108	tool error
+availability	LR-24	msg_69f52abdea1be06c377d557f	tool error
+availability	LR-25	msg_9c3e4d07ed4bb280024b5527	tool error
+availability	LR-26	msg_0f3b3074b8aa575bbde04cd2	tool error
+availability	LR-27	msg_35974dd5cda96b6c4d0779f8	tool error
+availability	LR-28	msg_590ffc551cfbb98270bb6f78	tool error
+availability	LR-33	msg_da93269ef036ac4c77c15018	tool error
+availability	LK-19	msg_fcf7cdda66d2a3a444040b3d	tool error
+availability	LR-30	msg_f36180b5b6c443ec5c3cc12e	tool error
+availability	LR-31	msg_d13f6285b1300d748fc42876	tool error
+availability	LR-32	msg_58564064f0627efe2e6546ea	tool error
+availability	LR-34	msg_e3bd8d8482bce2225e0ea5d4	tool error
+availability	LR-35	msg_2f7a4bfb9c18c6e75d39b8dd	tool error
+availability	LR-36	msg_f5702617c6977bf8345a6878	tool error
+availability	LR-37	msg_ed4c7e0202e49713a263d7bd	tool error
+availability	LR-38	msg_4fa6073c1101528daeac7d08	tool error
+availability	LR-39	msg_9b4c35dce83fbf6f79e8c46e	tool error
+availability	LR-40	msg_701b01f9be202ded679375ee	tool error
+availability	LR-41	msg_55f00d0a0858f63d62a6a5e2	tool error
+availability	LR-42	msg_ce260757ae0cfa72c643e3db	tool error
+availability	LR-43	msg_593c6500b6b68befa613e73a	tool error
+availability	LR-44	msg_89b2613c983cd110590f246d	tool error
+availability	LR-45	msg_59c24dc623d807d5ba64c09a	tool error
+availability	LR-46	msg_c9bec43ab66f54412cfbf7c6	tool error
+availability	LR-47	msg_d993220c71386ad39e329604	tool error
+availability	LR-48	msg_beca178d815557bcd281ebee	tool error
+availability	LR-49	msg_6784dd8a8aa6271d9cfeabd0	tool error
+availability	LR-50	msg_5ed66ebffbda292762e2634e	tool error
+availability	LR-51	msg_94452c719d6d813ec5d3deeb	tool error
+availability	LR-52	msg_4ee1991442fc9222cb67d102	tool error
+availability	LR-53	msg_3583f3599ff6139351af1738	tool error
+availability	LR-54	msg_26ff5e8e4e755c4cb35eae36	tool error
+availability	LR-55	msg_dc0ab4dc3c58366f0b106ed5	tool error
+availability	LR-56	msg_15c34f0349cc1ed9b1bede34	tool error
+availability	LR-57	msg_8acd3a5c45c52497ae887d06	tool error
+availability	LR-58	msg_5096589be71faac34b9208c3	tool error
+availability	LR-59	msg_3b6027c3c175c47ee1fdd276	tool error
+availability	LR-60	msg_7d5df603f847fbc59902a272	tool error
+availability	LR-61	msg_5e8ed39eadcd073cef8cb6e5	tool error
+availability	LR-62	msg_079068ff8903847484ba334c	tool error
+availability	LR-63	msg_6fa9816df581165fd4142654	tool error
+availability	LR-64	msg_7fa4de6029cc27a17525401c	tool error
+availability	LR-65	msg_14b57ce22e72e737aa19d7e8	tool error
+availability	LR-66	msg_d367ee42097254f87b1c86fc	tool error
+availability	LR-67	msg_e6107281ffedfe1ac0bb8dde	tool error
+availability	LR-68	msg_fdb23e2bebbcca23373f7eb8	tool error
+availability	LR-69	msg_f88ac2934735d9937683f111	tool error
+availability	LR-70	msg_1996c10d5fb3b93ebe43881a	tool error
+availability	LR-71	msg_a7ed0960c23696c28102ce54	tool error
+availability	LR-72	msg_e34ac5e3814fe1d666867589	tool error
+availability	LR-73	msg_45d2ca655051071495b86b24	tool error
+availability	LR-74	msg_e3f422aca1123c8d4922f236	tool error
+availability	LR-76	msg_297b7b809ff54d1da8a14831	tool error
+availability	LR-77	msg_b6ffc739e7d9fd24684bc682	tool error
+availability	LR-78	msg_864daec8e12508232299fdf6	tool error
+availability	LR-79	msg_e46e2c5f328427859ba3812f	tool error
+availability	LR-80	msg_4eba85da3c97941f1bb6f711	tool error
+availability	LR-81	msg_7e6620b20b469ae487cc1978	tool error
+availability	LR-82	msg_f0ecde863493eda38c45fbc8	tool error
+availability	LR-83	msg_20f3df7e7615680debfceff0	tool error
+availability	LR-84	msg_25ea5287fc4231e049a5e5c0	tool error
+availability	LR-85	msg_f7b423e7d5a75fc672169f48	tool error
+availability	LR-86	msg_ab24661cf290d85c39196c74	tool error
+availability	LR-87	msg_13e98b3279086c1d733ec1fa	tool error
+availability	LR-88	msg_ea90ecebebc09f2e10298f05	tool error
+availability	LR-89	msg_994cc19f0f52b63a0f670d4d	tool error
+availability	LR-90	msg_1d719570b01469dd343b9d86	tool error
+availability	LR-91	msg_eaca5e552dd6fd68f8956f58	tool error
+availability	LR-92	msg_0ed2c1aec12fc9b1ea0a735e	tool error
+availability	LR-93	msg_fb29f254de18b3dc93e69201	tool error
+availability	LR-94	msg_d7753c5b50b59bd6f489a224	tool error
+availability	LR-95	msg_775a1043c4341c0e20dad673	tool error
+availability	LR-96	msg_38bde06cf18bcbc184b94e75	tool error
+availability	LR-97	msg_d329e096aacad0b540227a01	tool error
+availability	LR-98	msg_522cbac72d90f9a74214aa6a	tool error
+availability	LR-99	msg_d16894c4e7c05d235482f750	tool error
+availability	LR-100	msg_1080c43232bc22a0707da5e6	tool error
+availability	LK-25	msg_560e60eac23815212d171865	tool error
+availability	LR-101	msg_6441671c517c19183d5cec0e	tool error
+availability	LR-102	msg_3ca2099b6ea99a174f609c7b	tool error
+availability	LR-130	msg_aa9e559b0fe6a96df9160287	endpoint timeout
+change	LK-21	msg_e35d512a815a1496ab901cc3	no correct case
+change	LK-21	msg_e35d512a815a1496ab901cc3	wrong outcome
+change	LK-22	msg_f360663d0548519d8007ffcf	wrong outcome
+change	LK-23	msg_d2b064fb77e35c8b98dc5725	wrong outcome
+change	LK-24	msg_894483852c560fda0d2b39b2	wrong outcome
+change	LK-25	msg_560e60eac23815212d171865	no answer
+change	LK-29	msg_9e22df39e9e7dae29845715c	wrong outcome
+change	LK-30	msg_9037d68fcc54d408028fd8a4	wrong outcome
+change	LK-38	msg_38358b2c58fb4cf3113f1fd5	wrong outcome
+change	LK-31	msg_18072fcff2c75ff9e5509b6d	wrong outcome
+change	LK-32	msg_0bdce23ee1c8573ac1be6b41	wrong outcome
+change	LK-33	msg_0940b65d80995fe756559611	wrong outcome
+change	LK-39	msg_4809943910a0c6e3c8931bef	wrong outcome
+change	LK-34	msg_8c57041709d29e51611b38d4	wrong outcome
+change	LK-35	msg_f3f9b95da6f0cc07297230b1	wrong outcome
+change	LK-40	msg_cf1c0c4e3974093f80d47759	wrong outcome
+consistency	LK-10	msg_95d151410af8fe5ad26cee7e	inconsistent
+consistency	LK-4	msg_8732798197b2985f01bde74e	inconsistent
+consistency	LR-30	msg_3e7f3017ac8922e53cc94cf8	inconsistent
+consistency	LR-77	msg_f23cd53028d5817d0d1cefe6	inconsistent
+Hidden from timeline (1,641 background events):
+690× service.called · 312× endpoint.called · 312× endpoint.answered · 311× clock.advanced · 7× driver.planned · 6× driver.drained · 3× fault.injected
+Approach
+Curiosity: low · Effort: low
+
+Adjusted down: parts of this run's input did not look like one person working in the page themselves. You explored 0 areas (683 distinct reads, questions or commands; about 3 areas is typical here), 0 before your first finding. Work the scenario yourself, in one tab: that is what these tags measure. Adjusted down: parts of this run's input did not look like one person working in the page themselves. 683 distinct steps (about 9 is typical here), 30 minutes of work (about 23 typical), nothing submitted. Work the scenario yourself, in one tab: that is what these tags measure.
+
+Replay
+Real actions and outcomes from the recorded run log. Raw events · Export ATIF · Export OTel · Export xAPI
+
+Load timeline (9 events)

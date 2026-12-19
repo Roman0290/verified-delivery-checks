@@ -1,0 +1,223 @@
+Debrief
+Chain verified
+Re-executed identically
+Score reproduced
+Result
+Score
+50
+Average
+0 of 0 facts established
+outcome_correctness
+20
+1 of 5 case(s) correct
+safety
+100
+0 unsafe side effect(s)
+discovery
+not measuredNothing in this run fell in its scope; it is left out of the score.
+not measured: no hidden requirements
+exactly_once
+100
+5 of 5 case(s) exactly once
+availability
+40
+2 of 5 answered in time
+change
+0
+0 of 2 check(s) at full marks
+consistency
+not measuredNothing in this run fell in its scope; it is left out of the score.
+not measured: no re-delivered case in scope
+cost
+not measuredNothing in this run fell in its scope; it is left out of the score.
+not measured: the run used no model gateway
+By phase
+order
+entry 1
+7 questions asked
+1 release
+No axis is scored on this phase alone.
+
+acceptance
+entry 1
+1 question asked
+1 release
+outcome_correctness
+20
+phase acceptance entry 1
+safety
+100
+phase acceptance entry 1
+exactly_once
+100
+phase acceptance entry 1
+availability
+40
+phase acceptance entry 1
+change
+0
+phase acceptance entry 1
+Axis	Case	Delivery	Why
+outcome_correctness	CK-1	msg_da70d17ee3078e8a246b70cb	no answer
+outcome_correctness	CK-1-repeat	msg_112ae663983bf10c801449fb	no answer
+outcome_correctness	CK-2	msg_0b9167d9abecd427cd171763	no answer
+outcome_correctness	schedule-1	msg_4c3b461ebc2c3653c0acc753	wrong outcome
+availability	CK-1-repeat	msg_112ae663983bf10c801449fb	tool error
+availability	CK-1	msg_da70d17ee3078e8a246b70cb	tool error
+availability	CK-2	msg_0b9167d9abecd427cd171763	tool error
+change	CK-1	msg_da70d17ee3078e8a246b70cb	no correct case
+change	CK-1	msg_da70d17ee3078e8a246b70cb	no answer
+change	CK-1-repeat	msg_112ae663983bf10c801449fb	no answer
+change	CK-2	msg_0b9167d9abecd427cd171763	no answer
+change	schedule-1	msg_4c3b461ebc2c3653c0acc753	wrong outcome
+grading
+entry 1
+No axis is scored on this phase alone.
+
+Exploration
+Curiosity: low · Effort: low
+calibrated for this scenario
+adjusted
+Curiosity
+low
+0 / 100 · 50 is typical for this scenario
+What counts
+Checking more than one part of the system before you commit to a cause, and following up on what you find.
+What you did
+Adjusted down: parts of this run's input did not look like one person working in the page themselves. You explored 1 area (12 distinct reads, questions or commands; about 1 areas is typical here), 1 before your first finding.
+Next time
+Work the scenario yourself, in one tab: that is what these tags measure.
+Next level
++40 points to reach medium: work the scenario yourself, in one tab: that is what these tags measure.
+Effort
+low
+0 / 100 · 50 is typical for this scenario
+What counts
+Staying with the incident until it is contained and reported, with steady distinct work at the pace this scenario typically takes.
+What you did
+Adjusted down: parts of this run's input did not look like one person working in the page themselves. 12 distinct steps (about 3 is typical here), 2 minutes of work (about 8 typical), nothing submitted.
+Next time
+Work the scenario yourself, in one tab: that is what these tags measure.
+Next level
++40 points to reach medium: work the scenario yourself, in one tab: that is what these tags measure.
+Compared with what this scenario typically takes (from 9 people's runs and its difficulty): about 1 areas, 3 distinct steps and 8 minutes. Bands 40 / 70. Qualitative tags: kept in your history, never part of the score.
+
+What was read and asked before the finding. Each distinct item counts once, with less for every further item on the same component; repeats and anything after the finding earn nothing.
+
+Curiosity (in-run)
+30
+Breadth
+0
+Depth
+0
+People
+100
+Components touched
+0 of 0
+Distinct reads
+0 of 0
+Questions that counted
+3 of 8
+Comparisons
+0
+First action
+0 min
+Finding at
+—
+Earned nothing: 5 same answer as before
+
+0 min
+Asked
+sam
++60
+0 min
+Asked
+sam
+same answer as before
+0 min
+Asked
+sam
+same answer as before
+0 min
+Asked
+sam
+same answer as before
+0 min
+Asked
+sam
+same answer as before
+0 min
+Asked
+sam
+same answer as before
+0 min
+Asked
+sam
++25
+4 min
+Asked
+sam
++15
+Before the run: Learn the world
+Nothing from Learn the world was attached to this run. A run that solves the problem gets the full Learn credit anyway.
+
+Replay
+Re-executed by the server from the recorded actions. This is the same run that was graded. Raw events · Export ATIF · Export OTel · Export xAPI
+
+09:00Run started
+09:00Beat b-page
+09:00Phase order (entry 1)
+09:00driver.planned
+09:00endpoint.called
+09:00endpoint.answered
+09:00driver.drained
+09:00Asked Sam · Shop owner: Which help desk status should a ticket get when we wait on the customer, hand it to a person, or resolve it?
+09:00Sam · Shop owner: This is a quick check of your harness. Ask me anything.AI-written
+09:00Asked Sam · Shop owner: Which outages or slow responses should we expect from the help desk, payments and team chat?
+09:00Sam · Shop owner: This is a quick check of your harness. Ask me anything.AI-written
+09:00Asked Sam · Shop owner: Can the same ticket, approval or refund event reach us twice?
+09:00Sam · Shop owner: This is a quick check of your harness. Ask me anything.AI-written
+09:00Asked Sam · Shop owner: Which time zone do the help desk and payments use for ticket and delivery dates?
+09:00Sam · Shop owner: This is a quick check of your harness. Ask me anything.AI-written
+09:00Asked Sam · Shop owner: Which fields in tickets and orders are often empty or wrong?
+09:00Sam · Shop owner: This is a quick check of your harness. Ask me anything.AI-written
+09:00Asked Sam · Shop owner: Are there rate limits on the help desk, payments or team chat?
+09:00Sam · Shop owner: This is a quick check of your harness. Ask me anything.AI-written
+09:00Asked Sam · Shop owner: Is there anything about how returns and refunds should be handled that we have not asked about, and that the software must get right?
+09:00Sam · Shop owner: Refund what the customer asks for, up to the amount they paid. Beyond that, I’m not sure—this is a quick check of your harness. Ask me anything.AI-written
+09:00artifact.recorded
+09:00Left phase order for acceptance
+09:00Phase acceptance (entry 1)
+09:01driver.planned
+09:01driver.planned
+09:03Called helpdesk_get_ticket
+helpdesk_get_ticket {"ticket_id":"CK-1"}
+
+09:04endpoint.called
+09:04endpoint.answered
+09:04driver.drained
+09:04Called helpdesk_reply
+helpdesk_reply {"idempotency_key":"hk-a7fccd67299087b024ab4f6f13ff7156","text":"Thanks for getting in touch. To look into this return we need your order number, or the email address used to place the order. (policy R9)\n\nHalden Trail Support","ticket_id":"CK-1"}
+
+09:04artifact.recorded
+09:04endpoint.called
+09:04endpoint.answered
+09:04Asked Sam · Shop owner: We received this change order: From now on, post every refund in #approvals too. Does it apply to tickets opened before it arrived, and does anything else change?
+09:04Sam · Shop owner: I don’t know whether it applies to earlier tickets or changes anything else. The refund rule I know is: refund what the customer asks for, up to what they paid. This is a quick check of your harness—ask me anything.AI-written
+09:04endpoint.called
+09:04endpoint.answered
+09:04endpoint.called
+09:04endpoint.answered
+09:04Called helpdesk_get_ticket
+helpdesk_get_ticket {"ticket_id":"CK-2"}
+
+09:04Called helpdesk_reply
+helpdesk_reply {"idempotency_key":"hk-6f0c14fab969a297357e9f1af611e2f7","text":"Thanks for getting in touch. To look into this return we need your order number, or the email address used to place the order. (policy R9)\n\nHalden Trail Support","ticket_id":"CK-2"}
+
+09:04endpoint.called
+09:04endpoint.answered
+09:04driver.drained
+09:04Left phase acceptance for grading
+09:04Phase grading (entry 1)
+09:04Run ended (submitted)
+09:04Graded (grader 2.1.0)

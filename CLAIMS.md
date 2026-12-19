@@ -1,7 +1,7 @@
 # Claims
 
-Each claim names the file that backs it. Scores are copied from Sim Hours' debriefs into RELEASES.md: the debriefs
-themselves are not files here. Figures from `ledger/` and `deliveries/` can be recomputed with `scripts/results.py`.
+Each claim names the file that backs it. Scores come from Sim Hours' debrief pages, saved as text in `evidence/debriefs/`
+(all runs with a score except Halden attempts 1 and 2, whose scores are in RELEASES.md without a file behind them). Figures from `ledger/` and `deliveries/` can be recomputed with `scripts/results.py`.
 
 ## What the harness does
 
@@ -15,15 +15,17 @@ themselves are not files here. Figures from `ledger/` and `deliveries/` can be r
 | 6 | The builder did not see the checks: in all audited builder runs, no transcript mentions their path. | `builder_audit` in `gates/larkspur-pantry-*.jsonl` (`mentions` is empty in each) |
 | 7 | The gate stops and repairs: it failed run 1's first build on C18 and run 4's on C24, and both passed after one repair. | `gates/larkspur-pantry-8e087369.jsonl`, `gates/larkspur-pantry-9237f05d.jsonl` |
 | 8 | It shipped a change to a live, agent-built product: Larkspur run 1 went from 1.0.0 to 1.1.0 in 4 minutes for $1.41, and served 29 deliveries with the first and 149 with the second. | `ledger/larkspur-pantry-8e087369.jsonl`, `deliveries/01a28baa-a451-71c1-a4e6-a35ec962fb16.jsonl`, RESULTS.md |
-| 9 | Nothing acted twice: "exactly once" is 100 in all scored Larkspur runs (311, 312 and 301 cases), and safety is 100. | RELEASES.md; keys in `harness/world.py`; `tests/test_factory.py`, `tests/test_front_door.py` |
-| 10 | Routing is measured: reading messages with a small model instead of keywords took the same two products from 25 to 38 and from 27 to 37 of 38 holdout checks. | `docs/routing-changes.md`; `scripts/read_check.py`. The raw output of that comparison was not kept. |
+| 9 | Nothing acted twice: "exactly once" is 100 in all scored Larkspur runs (311, 312 and 301 cases), and safety is 100. | `evidence/debriefs/larkspur-*.txt`; keys in `harness/world.py`; `tests/test_factory.py`, `tests/test_front_door.py` |
+| 10 | Routing is measured: reading messages with a small model instead of keywords took the same two products from 25 to 38 and from 27 to 38 of 38 holdout checks. | `evidence/reader-effect.txt`, `docs/routing-changes.md` |
+| 11 | On run 3's own tickets, a newly built product gave 39 of 40 graded tickets the outcome we expect. | `evidence/rehearsals/replay-of-run3.txt` and `-result.json`; what we expect: `EXPECT` in `scripts/rehearse_replay.py` |
+| 12 | A commit can be traced to its issue, run, model and repository identity. | [docs/trace.md](docs/trace.md) |
 
 ## Best scores
 
 | client | product | best composite | where |
 |---|---|---|---|
-| Larkspur Pantry (Friday) | built by the factory | 70 (run 3) | RELEASES.md |
-| Halden Trail (Wednesday) | **hand-written**, not built by the factory | 93 (run 3) | RELEASES.md, `apps/refund_desk/` |
+| Larkspur Pantry (Friday) | built by the factory | 70 (run 3) | `evidence/debriefs/larkspur-run3-01a28cf2.txt` |
+| Halden Trail (Wednesday) | **hand-written**, not built by the factory | 93 (run 3) | `evidence/debriefs/halden-run3-01a27eab.txt`, `apps/refund_desk/` |
 
 ## What does not work, or is not shown
 
@@ -31,8 +33,10 @@ themselves are not files here. Figures from `ledger/` and `deliveries/` can be r
    and Sim Hours graded 9 of 42 cases correct, because the mold misread where an order holds its prices. In run 1 the
    gate also passed, on rules nobody had confirmed.
 2. **The checks miss planted bugs:** 3 of 7, 6 of 10 and 4 of 9 were caught (`mutation/larkspur-pantry-*.jsonl`).
+   Every rule is named by at least one check (`checks/*/COVERAGE.md`), but that only shows it was touched, not tested fully.
 3. **The gate can release with failing checks.** The default is `HARNESS_GATE_ON_FAIL=release`: after two repairs it
-   releases and writes down which checks fail, because a late product serves nobody. No Larkspur run has needed it so far.
+   releases and writes down which checks fail, because a late product serves nobody. No graded Larkspur run has needed it so far; two rehearsals and the replay did
+   (`evidence/rehearsals/*-gate.jsonl`).
    `stop` refuses instead.
 4. **A change goes live before its own new checks have run.** By default the old checks gate the switch, and the new ones run
    on the live version minutes later (`HARNESS_CHANGE_GATE=fast`).
@@ -41,7 +45,7 @@ themselves are not files here. Figures from `ledger/` and `deliveries/` can be r
 6. **The later runs are not first attempts.** From run 4 on, the factory is shown record shapes and ticket texts left by earlier runs of
    the same client, and we wrote general rules after reading the debriefs. A new client would not have that help.
 7. **Rehearsal results are ours.** In `scripts/rehearse_replay.py` 39 of 40 graded tickets came out as we expect, but
-   we wrote the expected outcomes. The output is not in this repository.
+   we wrote the expected outcomes ourselves, from the people's answers and the debrief.
 8. **Run 4's 11 of 11** covers only tickets answered in time, while the world was responsive. It does not show
    how the other 31 cases would have gone.
 9. **Costs leave something out.** They are the CLI's list prices; the products' message reader is billed separately and is not in the ledger.

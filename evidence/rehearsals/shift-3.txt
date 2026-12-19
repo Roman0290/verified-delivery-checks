@@ -1,0 +1,57 @@
+  [     0s] discovering / explore: explore started
+  [     3s] discovering / plan_questions: plan_questions started
+  [    21s] discovering / follow_up: follow_up started
+  [    39s] building / analyse: analyse started
+  [   126s] building / implement: implement started
+  [   415s] testing / evaluate: evaluate started
+  [   442s] building / repair: repair started
+  [   574s] testing / evaluate: evaluate started
+  [   614s] building / repair: repair started
+  [   740s] testing / evaluate: evaluate started
+  [   771s] testing / examine_review: examine_review started
+  [   774s] live / mutation: mutation started
+order: {"order_id": "rehearsal-1797659300-order", "state": "live", "stage": "mutation", "note": "mutation started", "release": "1.0.0"}
+  [     0s] building / analyse_change: analyse_change started
+  [    52s] building / examine_change: examine_change started
+  [   134s] testing / evaluate: evaluate started
+  [   159s] deploying / deploy: deploy started
+  [   162s] live / released: 1.1.0 live; change reported
+change: {"order_id": "rehearsal-1797659300-change", "state": "live", "stage": "released", "note": "1.1.0 live; change reported", "release": "1.1.0"}
+{
+ "tickets_ok": "93/100",
+ "by_kind": {
+  "skip": "4/5",
+  "skip_late": "5/5",
+  "pause": "5/5",
+  "cancel": "12/12",
+  "office_cancel": "5/5",
+  "address": "5/5",
+  "address_late": "5/5",
+  "swap": "5/5",
+  "swap_allergen": "5/5",
+  "missing": "5/5",
+  "missing_big": "4/4",
+  "spoiled": "4/4",
+  "spoiled_nophoto": "4/4",
+  "ill": "11/11",
+  "spoiled_after": "7/7",
+  "skip_thu_after": "1/7",
+  "missing_after": "6/6"
+ },
+ "answered_in_time": "131/131",
+ "of_sent": 131,
+ "questions": 58,
+ "questions_with_an_answer": 49,
+ "repeats_consistent": "10/10",
+ "statuses": {
+  "handled": 43,
+  "deferred": 88
+ },
+ "packing": [
+  {
+   "week": "2026-W10",
+   "summary": "Packing 2026-W10: skips 0, pauses 0, cancels 0, swaps 0, address changes 0, complaints 0",
+   "idempotency_key": "k-b1cdc618efea86c1846053d194c50933"
+  }
+ ]
+}

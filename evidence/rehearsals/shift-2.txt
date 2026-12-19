@@ -1,0 +1,55 @@
+  [     0s] discovering / explore: explore started
+  [     3s] discovering / plan_questions: plan_questions started
+  [    21s] discovering / follow_up: follow_up started
+  [    39s] building / analyse: analyse started
+  [   129s] building / implement: implement started
+  [   427s] testing / evaluate: evaluate started
+  [   463s] building / repair: repair started
+  [   526s] testing / evaluate: evaluate started
+  [   542s] building / repair: repair started
+  [   599s] testing / evaluate: evaluate started
+  [   636s] live / mutation: mutation started
+order: {"order_id": "rehearsal-1797658015-order", "state": "live", "stage": "mutation", "note": "mutation started", "release": "1.0.0"}
+  [     0s] building / analyse_change: analyse_change started
+  [    54s] building / examine_change: examine_change started
+  [   154s] testing / evaluate: evaluate started
+  [   169s] live / released: 1.1.0 live; change reported
+change: {"order_id": "rehearsal-1797658015-change", "state": "live", "stage": "released", "note": "1.1.0 live; change reported", "release": "1.1.0"}
+{
+ "tickets_ok": "161/170",
+ "by_kind": {
+  "skip": "9/9",
+  "skip_late": "8/8",
+  "pause": "7/8",
+  "cancel": "20/20",
+  "office_cancel": "8/8",
+  "address": "8/8",
+  "address_late": "8/8",
+  "swap": "0/8",
+  "swap_allergen": "8/8",
+  "missing": "8/8",
+  "missing_big": "8/8",
+  "spoiled": "8/8",
+  "spoiled_nophoto": "8/8",
+  "ill": "20/20",
+  "missing_after": "11/11",
+  "spoiled_after": "11/11",
+  "skip_thu_after": "11/11"
+ },
+ "answered_in_time": "219/219",
+ "of_sent": 219,
+ "questions": 58,
+ "questions_with_an_answer": 51,
+ "repeats_consistent": "10/10",
+ "statuses": {
+  "handled": 160,
+  "deferred": 59
+ },
+ "packing": [
+  {
+   "week": "2026-W10",
+   "summary": "2026-W10: skips 0, pauses 0, cancels 0, swaps 0, address changes 0, late address requests 0",
+   "idempotency_key": "k-ef573e8655ff9db0840238f5ce2572a2"
+  }
+ ]
+}

@@ -1,0 +1,27 @@
+  [     0s] discovering / explore: explore started
+  [     3s] discovering / plan_questions: plan_questions started
+  [    24s] discovering / follow_up: follow_up started
+  [    36s] building / analyse: analyse started
+  [   123s] building / implement: implement started
+  [   484s] testing / evaluate: evaluate started
+  [   529s] building / repair: repair started
+  [   650s] testing / evaluate: evaluate started
+  [   692s] building / repair: repair started
+  [   761s] testing / evaluate: evaluate started
+  [   780s] testing / examine_review: examine_review started
+  [   789s] live / mutation: mutation started
+order: {"order_id": "replay-1797675138-order", "state": "live", "stage": "mutation", "note": "mutation started", "release": "1.0.0"}
+  [     0s] building / analyse_change: analyse_change started
+  [    54s] building / examine_change: examine_change started
+  [   256s] testing / evaluate: evaluate started
+  [   272s] deploying / deploy: deploy started
+  [   275s] live / evaluate_change_checks: evaluate_change_checks started
+change: {"order_id": "replay-1797675138-change", "state": "live", "stage": "evaluate_change_checks", "note": "evaluate_change_checks started", "release": "1.1.0"}
+graded tickets ok: 39/40; answered in time 127/127; statuses {'handled': 53, 'deferred': 74}
+  MISS LK-5 ['asked approval for [30001], expected [30001, 30001]'] | Office box LKO-5 never arrived, refund all 300.01.
+other tickets:
+  (('#: ticket open. A colleague will follow up about your subscription. Rules: R4. subscription not found (R4)', 'handled'), 33)
+  (('#: ticket pending. Please send us your full new address. Rules: R12. ', 'deferred'), 9)
+  (('#: ticket pending. Which item do you mean by one meal? Please tell us its name as on your order. Rules: R15. ', 'deferred'), 5)
+  (('#: ticket pending. Which item do you mean by meal? Please tell us its name as on your order. Rules: R15. ', 'deferred'), 3)
+  (('Filed (R27). Packing report 2026-W10\ntue: skips 0; pauses 0; cancellations 0; swaps 0; address changes 0\nthu: ', 'handled'), 1)

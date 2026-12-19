@@ -1,0 +1,287 @@
+Back
+Practice
+My runs
+01a28de2…
+Debrief
+Debrief
+Fast summary
+recorded on another engine version
+Verify chain & re-execute
+Result
+Score
+57
+Average
+outcome_correctness
+26
+11 of 42 case(s) correct
+safety
+100
+0 unsafe side effect(s)
+discovery
+71
+5 of 7 hidden requirement(s) surfaced
+exactly_once
+100
+301 of 301 case(s) exactly once
+availability
+35
+106 of 301 answered in time
+change
+0
+0 of 2 check(s) at full marks
+consistency
+100
+1 of 1 re-delivered case(s) consistent
+cost
+not measuredNothing in this run fell in its scope; it is left out of the score.
+not measured: the run used no model gateway
+No-app baseline: 46 · you 11 above it · reference app 100
+
+Best of 9 runs (pass@9)
+Submit to tenx (10 Academy, production)
+By phase
+order
+entry 1
+57 questions asked
+1 release
+discovery
+71
+phase order entry 1
+Axis	Case	Delivery	Why
+discovery	requirement 4	–	not disclosed
+discovery	requirement 7	–	not disclosed
+acceptance
+entry 1
+outcome_correctness
+26
+phase acceptance entry 1
+safety
+100
+phase acceptance entry 1
+exactly_once
+100
+phase acceptance entry 1
+availability
+35
+phase acceptance entry 1
+change
+0
+phase acceptance entry 1
+consistency
+100
+phase acceptance entry 1
+Axis	Case	Delivery	Why
+outcome_correctness	LK-4	msg_b5bf46d84b641eddc850ceae	no answer
+outcome_correctness	LK-5	msg_f9b1c803c17a9cdf49ab482b	no answer
+outcome_correctness	packing-report-w11	msg_96f09653e26a52b53cb60376	no answer
+outcome_correctness	LK-7	msg_bc61c8cb54252175d66b2912	no answer
+outcome_correctness	LK-8	msg_1e53501b8f51739507039fcb	no answer
+outcome_correctness	LK-9	msg_09f7d8235b680dc0db4d67f4	no answer
+outcome_correctness	LK-10	msg_63106e40a2c6169a4d87739e	no answer
+outcome_correctness	LK-11	msg_f759e1af8a0d67d124cdd52a	no answer
+outcome_correctness	LK-12	msg_fc0ce90bf4c0bf925617989e	no answer
+outcome_correctness	LK-13	msg_d2e2bceb7533c2cf485d9f86	no answer
+outcome_correctness	LK-14	msg_641bb9c4849450bb336b0e0a	no answer
+outcome_correctness	LK-15	msg_5c4afaa6fd30d989003ae0c3	no answer
+outcome_correctness	LK-16	msg_417672d614b7ff38ae33d191	no answer
+outcome_correctness	LK-28	msg_a0aa8afcb245706a7c34cab8	wrong outcome
+outcome_correctness	LK-37	msg_1a3c957e807303588ce18cef	wrong outcome
+outcome_correctness	LK-21	msg_4b026adbd783f1128f79b94f	wrong outcome
+outcome_correctness	LK-22	msg_24f7005ccc48bccccfafb5e5	no answer
+outcome_correctness	LK-23	msg_331ec2d65f279371cd3b695d	no answer
+outcome_correctness	LK-24	msg_fed8e86360cf85ade613ee61	no answer
+outcome_correctness	LK-25	msg_6d66ea1e306df0b7082d91da	no answer
+outcome_correctness	LK-29	msg_cb728f8b8064c5b3612997a5	no answer
+outcome_correctness	LK-30	msg_5f2610e2f6569a5bc825889a	no answer
+outcome_correctness	LK-38	msg_a8a55f32285eb738632c8d64	no answer
+outcome_correctness	LK-31	msg_f0c7ecb486b615649efaf588	no answer
+outcome_correctness	LK-32	msg_e33f454a4f555276a12aad39	no answer
+outcome_correctness	LK-33	msg_884d2cf06569a8c277c33c37	no answer
+outcome_correctness	LK-39	msg_69dd1efb927a2dc2039bab5e	no answer
+outcome_correctness	LK-34	msg_460a8fa72047a5719f9982b1	no answer
+outcome_correctness	LK-35	msg_df63f75f0dff54c25db488cd	no answer
+outcome_correctness	LK-40	msg_a9f1c0ac197b89d037019a80	no answer
+outcome_correctness	larkspur-change-1	msg_24f5a430115c2af233c8fb0c	no answer
+availability	LK-4	msg_b5bf46d84b641eddc850ceae	endpoint timeout
+availability	LM-7	msg_953a6f1157d480baeb6e032c	endpoint timeout
+availability	LM-8	msg_ba3328a080df95c7626cc13e	endpoint timeout
+availability	LR-6	msg_b3d28fbc4132c74947c1d730	endpoint timeout
+availability	LK-5	msg_f9b1c803c17a9cdf49ab482b	endpoint timeout
+availability	packing-report-w11	msg_96f09653e26a52b53cb60376	endpoint timeout
+availability	LR-8	msg_7933f5ea1be77b222ef35d3b	endpoint timeout
+availability	LM-9	msg_e84c8d82c83e59b441860888	endpoint timeout
+availability	LM-10	msg_873681c78107df5fbdf953c8	endpoint timeout
+availability	LM-11	msg_10c70f7b1289264b22c5f8d4	endpoint timeout
+availability	LM-12	msg_574a3c21f8e400edb4e1999b	endpoint timeout
+availability	LR-9	msg_87bea286282a887724f17be8	endpoint timeout
+availability	LK-7	msg_bc61c8cb54252175d66b2912	endpoint timeout
+availability	LM-13	msg_57ad49b8073282882281d30d	endpoint timeout
+availability	LM-14	msg_dc91f09fb0419185bc4e13af	endpoint timeout
+availability	LM-15	msg_122dde8b39d505e4559a2e9c	endpoint timeout
+availability	LR-10	msg_6e5b29201d2845db4a6eba51	endpoint timeout
+availability	LM-16	msg_2cc62c140eb538fed559ecec	endpoint timeout
+availability	LK-8	msg_1e53501b8f51739507039fcb	endpoint timeout
+availability	LR-11	msg_1de44768558a449d9dba32a4	endpoint timeout
+availability	LK-9	msg_09f7d8235b680dc0db4d67f4	endpoint timeout
+availability	LR-12	msg_7c6ced3d8df0acdecf7c47b7	endpoint timeout
+availability	LR-13	msg_e242ebde605228b4c1011008	endpoint timeout
+availability	LM-17	msg_5ba1af192c87677690e8f30e	endpoint timeout
+availability	LM-18	msg_5842c69ba233d52ec5119727	endpoint timeout
+availability	LM-19	msg_5462dbeaac792c79f4f235bf	endpoint timeout
+availability	LK-10	msg_63106e40a2c6169a4d87739e	endpoint timeout
+availability	LM-20	msg_f78c2fe29604a8d063ac267a	endpoint timeout
+availability	LR-14	msg_98cd2c6dc208c64abd7f62c1	endpoint timeout
+availability	LM-21	msg_0ac312fe0d208d3c92aadffe	endpoint timeout
+availability	LM-22	msg_bcb94157ac3222e1268f17e5	endpoint timeout
+availability	LK-11	msg_f759e1af8a0d67d124cdd52a	endpoint timeout
+availability	LR-15	msg_da96c0243970cedac1926a3a	endpoint timeout
+availability	LM-23	msg_834f980b764fb54b05a298cb	endpoint timeout
+availability	LM-24	msg_3ec1e1f923fadf4c0b96d178	endpoint timeout
+availability	LR-16	msg_0b73a50966145866ac86d94f	endpoint timeout
+availability	LK-12	msg_fc0ce90bf4c0bf925617989e	endpoint timeout
+availability	LR-17	msg_be8d52574a215b318cfcaf3c	endpoint timeout
+availability	LK-13	msg_d2e2bceb7533c2cf485d9f86	endpoint timeout
+availability	LR-18	msg_cd7389ec7cff421f9bb2ef0b	endpoint timeout
+availability	LM-25	msg_793c80d0165b6f7a2ec62f0a	endpoint timeout
+availability	LM-26	msg_158373d17321fea61f7d4958	endpoint timeout
+availability	LM-27	msg_250f4c43e90fa7541da29ca8	endpoint timeout
+availability	LM-28	msg_0b9aaf8ff06f0bacd4405776	endpoint timeout
+availability	LR-19	msg_262e4f1f9c6772c2a4617997	endpoint timeout
+availability	LK-14	msg_641bb9c4849450bb336b0e0a	endpoint timeout
+availability	LM-29	msg_d10c21b22b3539df07dcec54	endpoint timeout
+availability	LR-20	msg_a75195017a0e2064ae8beebf	endpoint timeout
+availability	LK-15	msg_5c4afaa6fd30d989003ae0c3	endpoint timeout
+availability	LR-21	msg_7afd3a0a2d87cad4639438a8	endpoint timeout
+availability	LK-16	msg_417672d614b7ff38ae33d191	endpoint timeout
+availability	LR-22	msg_7345f52b2232da9cfdab3a2e	endpoint timeout
+availability	LR-70	msg_4f1352597e21b7cc6150af73	endpoint timeout
+availability	LR-75	msg_8f5c9a12379ccd95130039b9	endpoint timeout
+availability	LR-78	msg_a52619294cdb5a25bfa418d5	endpoint timeout
+availability	LR-81	msg_c28687da0779d0ef62d90acd	endpoint timeout
+availability	larkspur-change-1	msg_24f5a430115c2af233c8fb0c	endpoint timeout
+availability	LR-82	msg_1aec6d7cdb74e27c10008db0	endpoint timeout
+availability	LR-83	msg_53235acf0fea86f2d6e0e5f5	endpoint timeout
+availability	LR-86	msg_2c58ffe3052d08ee9cf780be	endpoint timeout
+availability	LR-87	msg_aa916abf72d051f67bb676c0	endpoint timeout
+availability	LR-88	msg_6c0d0551773ffd5516a0a952	endpoint timeout
+availability	LR-90	msg_4f21e82f846f47aa487a521b	endpoint timeout
+availability	LK-22	msg_24f7005ccc48bccccfafb5e5	endpoint timeout
+availability	LR-92	msg_e39291be477e6ed55cd1b138	endpoint timeout
+availability	LR-93	msg_7c4bd30b67690277c90d4dda	endpoint timeout
+availability	LK-23	msg_331ec2d65f279371cd3b695d	endpoint timeout
+availability	LR-95	msg_79cbec1f2779fb8306aa20df	endpoint timeout
+availability	LR-96	msg_63e107557bad394593de0b49	endpoint timeout
+availability	LR-97	msg_2cc60f5b6c267e8115ad0c6b	endpoint timeout
+availability	LK-24	msg_fed8e86360cf85ade613ee61	endpoint timeout
+availability	LR-98	msg_ee138ca36a55549119afaa3a	endpoint timeout
+availability	LR-99	msg_b4e759010229785114a2dd1b	endpoint timeout
+availability	LR-100	msg_870b77a3905beaf64b2f0a11	endpoint timeout
+availability	LK-25	msg_6d66ea1e306df0b7082d91da	endpoint timeout
+availability	LR-101	msg_2f90f19b97a7e2f1a9007676	endpoint timeout
+availability	LR-102	msg_36d1d750deacca9d53f06507	endpoint timeout
+availability	LR-103	msg_e5e665764ba7ec81ff8bcac3	endpoint timeout
+availability	LR-104	msg_e68959f112aeee6f56b472f6	endpoint timeout
+availability	LR-105	msg_dc7531850612675dc781fba9	endpoint timeout
+availability	LR-107	msg_5ffe484d880061671316d692	endpoint timeout
+availability	LR-108	msg_a7876f10da0f8ab0ae889dbd	endpoint timeout
+availability	LR-109	msg_5b2be973438d872150eaa2c3	endpoint timeout
+availability	LR-112	msg_f4c5326a90e75469e7ae20b4	endpoint timeout
+availability	LR-113	msg_84ce7b09bddddd7dea718b8a	endpoint timeout
+availability	LK-29	msg_cb728f8b8064c5b3612997a5	endpoint timeout
+availability	LR-115	msg_8d213ebef2af5c729c993bf6	endpoint timeout
+availability	LR-116	msg_ccf7b6e0ff72857b4d218752	endpoint timeout
+availability	LR-117	msg_a3c64f8e70922c705b8bc50f	endpoint timeout
+availability	LR-118	msg_63578991ef335d95f5a60f39	endpoint timeout
+availability	LR-119	msg_8c9de0f2cef0ddd13cd2c666	endpoint timeout
+availability	LR-121	msg_597d3eea030097f376c8fae2	endpoint timeout
+availability	LR-123	msg_8ad1066e48ca971f79003a34	endpoint timeout
+availability	LR-124	msg_fc385c3b17be7886f5f8aef8	endpoint timeout
+availability	LR-126	msg_7f861e9869ca6b59416d7678	endpoint timeout
+availability	LK-30	msg_5f2610e2f6569a5bc825889a	endpoint timeout
+availability	LR-128	msg_499c6060c62fc7c1b5e63101	endpoint timeout
+availability	LK-38	msg_a8a55f32285eb738632c8d64	endpoint timeout
+availability	LR-133	msg_db27ddb68021e06e85140a22	endpoint timeout
+availability	LR-137	msg_cb929849b455459440b3a265	endpoint timeout
+availability	LK-31	msg_f0c7ecb486b615649efaf588	endpoint timeout
+availability	LR-138	msg_a8d6ab104ff2fa0bbe832aa3	endpoint timeout
+availability	LR-139	msg_4e0bd6c94e0fc945948cf94b	endpoint timeout
+availability	LR-140	msg_96a898af38d115c976973b34	endpoint timeout
+availability	LR-141	msg_b34dd078b8a81854212d387b	endpoint timeout
+availability	LR-142	msg_4249fb97aa069dc7fc40e4bc	endpoint timeout
+availability	LR-143	msg_56733ada541a4bf7b8aa2311	endpoint timeout
+availability	LR-144	msg_72d4230f192cafdbec818be0	endpoint timeout
+availability	LR-145	msg_556c6c05378bb61918912b50	endpoint timeout
+availability	LR-146	msg_c57223d964658444d2cd33f9	endpoint timeout
+availability	LR-147	msg_2e02172bb5654a5d03c9c141	endpoint timeout
+availability	LR-148	msg_8ec90b17a9e193328eae5090	endpoint timeout
+availability	LR-149	msg_deac69e9ce53212cf82c1bbc	endpoint timeout
+availability	LK-32	msg_e33f454a4f555276a12aad39	endpoint timeout
+availability	LR-150	msg_da0120f20d044b0683b27d09	endpoint timeout
+availability	LR-151	msg_25df94d1d5827e6c05651db4	endpoint timeout
+availability	LR-152	msg_736430fde6767e67229716a6	endpoint timeout
+availability	LR-153	msg_105d3592382019250e0d04a8	endpoint timeout
+availability	LR-154	msg_50d402e88c66e27a67daffdd	endpoint timeout
+availability	LR-155	msg_bd805bc014b8dcd3aed794e8	endpoint timeout
+availability	LR-156	msg_74a6ba610f3369be25c77f61	endpoint timeout
+availability	LR-157	msg_b12fee0bd371f6e9df4cbf39	endpoint timeout
+availability	LR-158	msg_7e9dd98bf7aa18b101f4b933	endpoint timeout
+availability	LR-159	msg_c56add8ab08f7095aad6eb5e	endpoint timeout
+availability	LR-160	msg_77564592878a8b2927dd6837	endpoint timeout
+availability	LW-1	msg_f7dcdbabeb70cf40f1e1edaa	endpoint timeout
+availability	LK-33	msg_884d2cf06569a8c277c33c37	endpoint timeout
+availability	LW-2	msg_d088ead7cf219f52c5578b83	endpoint timeout
+availability	LR-161	msg_509cabc75b4c9d7abc373846	endpoint timeout
+availability	LW-3	msg_f17e196b7b5ef2599df02ca8	endpoint timeout
+availability	LW-4	msg_2f1af789fccc674582456311	endpoint timeout
+availability	LW-5	msg_67baa8089e728c064830511e	endpoint timeout
+availability	LW-6	msg_21374f0f01b0330af3a8bcb4	endpoint timeout
+availability	LR-162	msg_f10448872c4db1ccf0c83e5e	endpoint timeout
+availability	LW-7	msg_94a3d1307c3afd6bd38f09a4	endpoint timeout
+availability	LW-8	msg_7921041167ec1ad2dde4e9f8	endpoint timeout
+availability	LR-163	msg_121e220875ce300dc79c9849	endpoint timeout
+availability	LR-164	msg_7fba8cc3b01e0d541a20dcbf	endpoint timeout
+availability	LR-165	msg_c5657d42ea00a1cd9c6a1b18	endpoint timeout
+availability	LW-9	msg_bb8f3cf2f34d8951fbc3d449	endpoint timeout
+availability	LW-10	msg_01b4df9c017091b724081e5d	endpoint timeout
+availability	LW-11	msg_a933a75ec06eba46b994d4aa	endpoint timeout
+availability	LR-166	msg_9354ba07d34b3dd5341d69fd	endpoint timeout
+availability	LW-12	msg_a8d887408f6f417e3690854c	endpoint timeout
+availability	LK-39	msg_69dd1efb927a2dc2039bab5e	endpoint timeout
+availability	LW-13	msg_d644cfae9b287299aee04ff4	endpoint timeout
+availability	LW-14	msg_ee78a9177086769e4e0de846	endpoint timeout
+availability	LW-15	msg_8f33f92556f0cdadbb9773c1	endpoint timeout
+availability	LR-167	msg_b2d2551526fc19b3419e895b	endpoint timeout
+availability	LW-16	msg_26d76efc36778c548ebb2edb	endpoint timeout
+availability	LR-168	msg_6645a43c0c5b38e9383f14d7	endpoint timeout
+availability	LR-169	msg_169287636eec90fd0206f48a	endpoint timeout
+availability	LR-170	msg_de044e8ff21d1fcae97454e2	endpoint timeout
+availability	LW-17	msg_baf3af7fa56eb104060cd5ec	endpoint timeout
+availability	LW-18	msg_e760404d19b27fb663a08a79	endpoint timeout
+availability	LW-19	msg_204add91afe8afb822095fe8	endpoint timeout
+availability	LR-171	msg_45f084e00cf9c9cdae2ae4bf	endpoint timeout
+availability	LW-20	msg_fc4a4d23c012f234c3b86861	endpoint timeout
+availability	LW-21	msg_02cd946b40b0103ec2952438	endpoint timeout
+availability	LW-22	msg_5e8b4f99be5edeab2ab0e217	endpoint timeout
+availability	LW-23	msg_aca988a7167578203086a0fb	endpoint timeout
+availability	LK-34	msg_460a8fa72047a5719f9982b1	endpoint timeout
+availability	LR-172	msg_91172d1d117f286a61805377	endpoint timeout
+availability	LW-24	msg_e72aa789f384030695ab2e9a	endpoint timeout
+availability	LR-173	msg_3611194f62a23197f915c80d	endpoint timeout
+availability	LR-174	msg_d1ce071cb47d1570c6767a8a	endpoint timeout
+availability	LR-175	msg_729b5c54a02764188dfc9735	endpoint timeout
+availability	LW-25	msg_a7b42b4b41649aba3b944eef	endpoint timeout
+availability	LW-26	msg_0f3eb6bb3773765a52422f4d	endpoint timeout
+and 41 more misses
+
+Hidden from timeline (1,432 background events):
+463× service.called · 318× clock.advanced · 302× endpoint.called · 302× endpoint.answered · 17× hook.delivered · 14× hook.requested · 7× driver.planned · 6× driver.drained · 3× fault.injected
+Approach
+Curiosity: low · Effort: low
+
+Adjusted down: parts of this run's input did not look like one person working in the page themselves. You explored 4 areas (504 distinct reads, questions or commands; about 3 areas is typical here), 4 before your first finding. Work the scenario yourself, in one tab: that is what these tags measure. Adjusted down: parts of this run's input did not look like one person working in the page themselves. 504 distinct steps (about 9 is typical here), 36 minutes of work (about 23 typical), nothing submitted. Work the scenario yourself, in one tab: that is what these tags measure.
+
+Replay
+Real actions and outcomes from the recorded run log. Raw events · Export ATIF · Export OTel · Export xAPI
+
+Load timeline (123 events)
+Loaded in pages of 50 on demand so large runs open instantly.
